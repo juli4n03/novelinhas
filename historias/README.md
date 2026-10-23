@@ -15,16 +15,39 @@ output/<data>-<slug>/ -> tudo que a esteira produz para uma história
 
 ## Setup (uma vez)
 
+### macOS
+
+```bash
+brew install python@3.13 ffmpeg            # ffmpeg é necessário para voz (diálogo) e montagem
+git clone https://github.com/juli4n03/novelinhas.git && cd novelinhas/historias
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env                       # e preencha as chaves (ver abaixo)
+```
+
+A legenda usa a fonte Arial Black, que já vem no macOS. As histórias geradas (`output/`) não vão para o git:
+estão no Google Drive em `Meu Drive/Projetos/Novelinhas/historias/` (no Mac, dentro de
+`~/Library/CloudStorage/GoogleDrive-<sua conta>/`). Para continuar uma história, copie a pasta dela
+para `historias/output/`.
+
+### Windows
+
 PowerShell, dentro de `historias/`:
 
 ```powershell
 python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
-copy .env.example .env           # e cole a chave do Gemini no .env
+copy .env.example .env           # e preencha as chaves (ver abaixo)
+winget install Gyan.FFmpeg
 ```
 
-Chave gratuita: https://aistudio.google.com/apikey
+### Chaves (`.env`, nunca vai para o git)
+
+- `GEMINI_API_KEY`: chave de um projeto **sem** faturamento (texto, voz do diálogo e checagens ficam grátis).
+- `GEMINI_API_KEY_IMAGEM`: chave do projeto **com** faturamento (imagens e trilhas, pagos).
+- Crie/copie as duas em https://aistudio.google.com/api-keys.
 
 ## Rodar
 
