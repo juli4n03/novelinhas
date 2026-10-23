@@ -368,7 +368,8 @@ Regras de saída:
   com "personagens_hook" e o enquadramento do Hook), mostrando o momento descrito no hook:
   é o primeiro quadro do vídeo. A imagem da última cena continua na tela durante o
   cliffhanger e o CTA (bloco "cliffhanger" nas Partes 1 e 2, "desfecho" na Parte 3).
-- Nenhuma imagem mostra criança.
+- Nenhuma imagem mostra criança. Quando a imagem mostra papel, documento, carta, tela de celular ou placa,
+  o prompt diz "with illegible blurred text": sem isso o modelo de imagem escreve palavras reais.
 - "plano_da_virada" (não é narrado): em 2 a 4 frases, o segredo, a prova e como a justiça
   acontece. Escreva-o antes das partes e mantenha os MESMOS fatos nas 3 partes: a Parte 3
   resolve com o que foi plantado nas Partes 1 e 2, sem trocar a natureza do golpe ou do segredo.
@@ -428,7 +429,8 @@ Regras de saída:
   da seção "{secao_fichas}" e na mesma ordem; depois o enquadramento do bloco (tabela "Direção de câmera");
   depois QUEM faz o quê e a emoção da cena (a expressão da ficha é só a padrão); depois o cenário principal
   da história, repetido em todo prompt; termina com "{FINAL_PROMPT_IMAGEM[tema]}".
-  Nenhuma imagem mostra criança.
+  Nenhuma imagem mostra criança. Papel, documento, carta, tela de celular ou placa: "with illegible blurred
+  text" no prompt (sem isso o modelo de imagem escreve palavras reais).
 - "bloco": o bloco da estrutura a que a fala pertence ({", ".join(BLOCOS)}).
 - "personagens" (da história): todos os personagens que falam ou são citados, com "papel" e "nome".
   "tipo_justica" (lista da bíblia) e "envolve_policia" como na bíblia.

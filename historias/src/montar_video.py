@@ -443,11 +443,12 @@ def montar_parte(ffmpeg: str, pasta: Path, roteiro_parte: dict, tempos_parte: di
             if not trilha:
                 continue
             fim = duracao if j == len(climas(planos)) - 1 else fim
-            a, b = max(ini - 0.5, 0), min(fim + 0.5, duracao)
+            # troca de clima com 2s de cruzamento (1s seco soou abrupto na avaliação do Gemini)
+            a, b = max(ini - 1.0, 0), min(fim + 1.0, duracao)
             cmd += ["-i", str(trilha)]
-            fade_saida = 1.5 if fim >= duracao else 1.0
+            fade_saida = 1.5 if fim >= duracao else 2.0
             grafo.append(f"[{idx}:a]{ESTEREO},atrim={a:.3f}:{b:.3f},asetpts=PTS-STARTPTS,"
-                         f"afade=t=in:d=1,afade=t=out:st={max(b - a - fade_saida, 0):.3f}:d={fade_saida},"
+                         f"afade=t=in:d=2,afade=t=out:st={max(b - a - fade_saida, 0):.3f}:d={fade_saida},"
                          f"adelay={int(a * 1000)}:all=1[m{j}]")
             musicas.append(f"[m{j}]")
             idx += 1
@@ -459,6 +460,10 @@ def montar_parte(ffmpeg: str, pasta: Path, roteiro_parte: dict, tempos_parte: di
         else:
             avisos.append(f"Parte {n}: sem trilha (rode src/gerar_trilhas.py)")
         eventos = efeitos(planos) + [("impacto", inicio_cartela)]
+        # whoosh na troca de clima da trilha (se já não houver efeito perto)
+        for _, ini, _ in climas(planos)[1:]:
+            if all(abs(t - (ini - 0.4)) > 0.8 for _, t in eventos):
+                eventos.append(("whoosh", max(ini - 0.4, 0)))
         for j, (nome, instante) in enumerate(eventos):
             cmd += ["-i", str(SFX / f"{nome}.wav")]
             vol = VOLUME_IMPACTO if nome == "impacto" else VOLUME_WHOOSH

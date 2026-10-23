@@ -92,6 +92,33 @@ def plano_referencias(fichas: dict[str, str], tema: str) -> list[dict]:
     } for papel, ficha in fichas.items()]
 
 
+def texto_legivel(dados: bytes, mime: str) -> str | None:
+    """O modelo de imagem às vezes escreve palavras reais em documentos e placas (bíblia: sem texto).
+
+    O Gemini de texto (free tier) confere; devolve as palavras lidas, ou None. Sem chave ou com erro, não confere.
+    """
+    chave = os.environ.get("GEMINI_API_KEY", "")
+    if not chave or chave == "cole_sua_chave_aqui":
+        return None
+    from google import genai
+    from google.genai import errors, types
+
+    esquema = {"type": "object", "properties": {"tem_texto": {"type": "boolean"}, "palavras": {"type": "string"}},
+               "required": ["tem_texto", "palavras"]}
+    cliente = genai.Client(api_key=chave)   # em variável: um Client sem referência é fechado antes da chamada
+    try:
+        r = cliente.models.generate_content(
+            model=os.environ.get("GEMINI_MODEL", "gemini-3.8-flash"),
+            contents=[types.Part.from_bytes(data=dados, mime_type=mime),
+                      "Does this image contain legible words (in any language) that a viewer could read? "
+                      "Ignore illegible scribbles and signatures. Return the words you can read."],
+            config=types.GenerateContentConfig(response_mime_type="application/json", response_schema=esquema))
+        resultado = json.loads(r.text or "{}")
+    except (errors.APIError, json.JSONDecodeError):
+        return None
+    return (resultado.get("palavras") or "sim") if resultado.get("tem_texto") else None
+
+
 def gerar_imagem(cliente, modelo: str, prompt: str, referencias: list[tuple[str, Path]],
                  proporcao: str) -> tuple[bytes, str] | None:
     """Uma chamada ao modelo. Devolve (bytes, mime) ou None se o modelo não devolveu imagem."""
@@ -232,11 +259,14 @@ def main() -> int:
         arq = item["pasta"] / f"{item['nome']}{EXTENSAO.get(mime, '.png')}"
         arq.write_bytes(dados)
         geradas += 1
+        texto = texto_legivel(dados, mime) if relatorio else None
+        if texto:
+            avisos.append(f"{onde}: imagem com texto legível ({texto[:60]}); apague {arq.name} e refaça")
         if relatorio:
             registros["imagens"].append({
                 "parte": item["parte"], "cena": item["cena"], "arquivo": str(arq.relative_to(relatorio.parent)),
                 "referencias": [p for p, _ in refs], "modelo": modelo, "data": date.today().isoformat(),
-                "prompt": item["prompt"],
+                "prompt": item["prompt"], "texto_legivel": texto,
             })
 
     if relatorio:
