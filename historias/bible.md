@@ -196,6 +196,8 @@ transição suave. Geradas uma vez com Lyria (`src/gerar_trilhas.py`) e reaprove
 
 - Violência explícita, abuso sexual, conteúdo com menores em situação de risco.
 - Crianças podem ser mencionadas na narração, mas nunca aparecem em imagem e nunca participam de cena de conflito.
+- Texto legível, marca ou emblema em imagem (documentos, telas, placas, carros). O modelo de imagem escreve
+  palavras reais sempre que vê um documento: mostre-o dobrado ou virado, com o selo em foco.
 - Religião ou política como vilão.
 - Humilhar a protagonista sem virada.
 - Copiar enredo reconhecível de novela existente.

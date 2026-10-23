@@ -42,6 +42,8 @@ VELOCIDADE_PADRAO = "+0%"
 TENTATIVAS = 3
 MODELO_TTS = "gemini-3.8-flash-tts"   # free tier na chave de texto (página de preços, 2026-10-23)
 PAUSA_ENTRE_FALAS = 0.15              # s de silêncio na troca de turno
+ANCORA_VOZ = "keep exactly the same voice, gender and timbre this character always has"
+RODADAS_CHECAGEM = 2                  # quantas vezes refazer falas com voz trocada
 PALAVRAS_POR_SEGUNDO_DIALOGO = 1.5    # Gemini TTS com emoção, medido em 2026-10-23 (1,3-1,4 em falas dramáticas)
 TAG_VOCAL = re.compile(r"<[^>]+>")    # <sigh>, <gasp>... vão para o TTS, não para a legenda
 
@@ -108,7 +110,9 @@ def sintetizar_gemini(cliente, texto: str, voz: str, estilo: str) -> tuple[bytes
                 input=[{"type": "user_input", "content": [{
                     "type": "text", "text": texto,
                     # estilo de entrega (emoção, ritmo) fica fora do texto, que é transcrição literal
-                    "annotations": [{"type": "speech_metadata", "style": estilo or "natural, conversational"}],
+                    # a âncora no fim reduz a troca de timbre entre falas do mesmo personagem
+                    "annotations": [{"type": "speech_metadata",
+                                     "style": f"{estilo or 'natural, conversational'}; {ANCORA_VOZ}"}],
                 }]}],
                 response_format={"type": "audio"},
                 generation_config={"speech_config": [{"voice": voz}]},
@@ -139,12 +143,27 @@ def palavras_estimadas(texto: str, inicio: float, fim: float) -> list[dict]:
     return lista
 
 
+def fala_cache(destino: Path, parte: int, k: int) -> Path:
+    return destino / "falas" / f"parte_{parte}_fala_{k:02d}.wav"
+
+
 def gerar_parte_dialogo(cliente, ffmpeg: str, parte: dict, vozes: dict[str, str], destino: Path) -> dict:
-    """Cada fala com a voz do personagem; junta em WAV e converte para MP3."""
+    """Cada fala com a voz do personagem (cache em voz/falas/); junta em WAV e converte para MP3."""
     pcm, taxa, segmentos, t = bytearray(), 24000, [], 0.0
-    for s in parte["segmentos"]:
+    (destino / "falas").mkdir(exist_ok=True)
+    for k, s in enumerate(parte["segmentos"], start=1):
         voz = vozes.get(s.get("falante"), vozes.get("figurante", "Charon"))
-        dados, taxa = sintetizar_gemini(cliente, s["texto"], voz, s.get("emocao", ""))
+        cache = fala_cache(destino, parte["numero"], k)
+        if cache.exists():
+            with wave.open(str(cache)) as w:
+                dados, taxa = w.readframes(w.getnframes()), w.getframerate()
+        else:
+            dados, taxa = sintetizar_gemini(cliente, s["texto"], voz, s.get("emocao", ""))
+            with wave.open(str(cache), "wb") as w:
+                w.setnchannels(1)
+                w.setsampwidth(2)
+                w.setframerate(taxa)
+                w.writeframes(dados)
         silencio = b"\x00\x00" * int(taxa * PAUSA_ENTRE_FALAS)
         dur = (len(dados) + len(silencio)) / 2 / taxa
         segmentos.append({**s, "voz": voz, "inicio": round(t, 3), "fim": round(t + dur, 3),
@@ -163,6 +182,39 @@ def gerar_parte_dialogo(cliente, ffmpeg: str, parte: dict, vozes: dict[str, str]
     return {"numero": parte["numero"], "duracao": round(t, 2), "segmentos": segmentos}
 
 
+def falas_com_voz_trocada(cliente, mp3: Path, info: dict, elenco: str) -> list[int]:
+    """O Gemini ouve a parte e aponta onde a voz muda de pessoa/gênero/timbre; devolve as falas (1-based).
+
+    O Gemini TTS às vezes troca o timbre de um personagem entre chamadas (medido em 2026-10-23: 4 de 51 falas).
+    """
+    from google.genai import errors, types
+
+    esquema = {"type": "array", "items": {"type": "object", "properties": {
+        "segundo": {"type": "number"}, "motivo": {"type": "string"}}, "required": ["segundo", "motivo"]}}
+    pedido = (f"Diálogo dublado por IA. Personagens e vozes: {elenco}. Ouça tudo e liste cada momento (em segundos "
+              "desde o início) em que a voz de um personagem muda de gênero, de timbre ou de pessoa em relação às "
+              "outras falas dele, ou em que um personagem soa com a voz de outro. Lista vazia se não houver.")
+    try:
+        up = cliente.files.upload(file=io.BytesIO(mp3.read_bytes()), config={"mime_type": "audio/mpeg"})
+        for tentativa in range(1, TENTATIVAS_API + 1):
+            try:
+                r = cliente.models.generate_content(
+                    model=os.environ.get("GEMINI_MODEL", "gemini-3.8-flash"), contents=[up, pedido],
+                    config=types.GenerateContentConfig(response_mime_type="application/json", response_schema=esquema))
+                break
+            except errors.APIError as e:
+                if not erro_transitorio(e) or tentativa == TENTATIVAS_API:
+                    raise
+                time.sleep(20 * tentativa)
+        cliente.files.delete(name=up.name)
+        momentos = [m["segundo"] for m in json.loads(r.text or "[]")]
+    except (errors.APIError, json.JSONDecodeError) as e:
+        print(f"    AVISO: checagem de vozes não rodou ({e})")
+        return []
+    return sorted({k for k, s in enumerate(info["segmentos"], start=1)
+                   for seg in momentos if s["inicio"] - 0.3 <= seg <= s["fim"] + 0.3})
+
+
 def validar(parte: dict) -> list[str]:
     avisos = []
     if not (MIN_SEGUNDOS <= parte["duracao"] <= MAX_SEGUNDOS):
@@ -179,6 +231,8 @@ def main() -> int:
     ap.add_argument("--voz", default=None, help=f"padrão: TTS_VOZ do .env ou {VOZ_PADRAO}")
     ap.add_argument("--velocidade", default=None, help=f"ex.: +5%%, -10%% (padrão: TTS_VELOCIDADE do .env ou {VELOCIDADE_PADRAO})")
     ap.add_argument("--sobrescrever", action="store_true", help="refaz a voz mesmo se voz/ já existir")
+    ap.add_argument("--partes", type=int, nargs="+", help="refaz só estas partes (mantém as outras)")
+    ap.add_argument("--sem-checagem", action="store_true", help="diálogo: não pede ao Gemini para conferir troca de voz")
     ap.add_argument("--dry-run", action="store_true", help="não chama o serviço de voz; só mostra o plano")
     args = ap.parse_args()
 
@@ -212,10 +266,14 @@ def main() -> int:
                   f"~{n / (PALAVRAS_POR_SEGUNDO_DIALOGO if dialogo else PALAVRAS_POR_SEGUNDO):.0f}s estimados -> {destino.name}/parte_{p['numero']}.mp3")
         return 0
 
-    if destino.exists() and not args.sobrescrever:
-        print(f"{pasta.name}/voz já existe; use --sobrescrever para refazer.", file=sys.stderr)
+    if destino.exists() and not args.sobrescrever and not args.partes:
+        print(f"{pasta.name}/voz já existe; use --sobrescrever (ou --partes N) para refazer.", file=sys.stderr)
         return 1
     destino.mkdir(exist_ok=True)
+    # --partes: refaz só essas partes e mantém as outras do tempos.json (ex.: a voz "escorregou" numa fala)
+    anteriores = {}
+    if args.partes and (destino / "tempos.json").exists():
+        anteriores = {p["numero"]: p for p in json.loads((destino / "tempos.json").read_text(encoding="utf-8"))["partes"]}
 
     cliente = ffmpeg = None
     if dialogo:
@@ -227,12 +285,28 @@ def main() -> int:
             print("ffmpeg não encontrado (winget install Gyan.FFmpeg).", file=sys.stderr)
             return 1
         cliente = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
+        elenco = "; ".join(f"{p['nome']} ({p['papel']}, voz {vozes.get(p['papel'], vozes.get('figurante'))})"
+                           for p in roteiro.get("personagens", []))
     tempos = {"voz": "gemini-tts" if dialogo else voz, "velocidade": None if dialogo else velocidade,
               "vozes": vozes or None, "data": date.today().isoformat(), "partes": [], "avisos": []}
     for p in roteiro["partes"]:
+        if args.partes and p["numero"] not in args.partes and p["numero"] in anteriores:
+            tempos["partes"].append(anteriores[p["numero"]])
+            continue
         print(f"  Parte {p['numero']}: sintetizando {len(p['segmentos'])} segmentos...", flush=True)
         if dialogo:
             info = gerar_parte_dialogo(cliente, ffmpeg, p, vozes, destino)
+            for rodada in range(RODADAS_CHECAGEM if not args.sem_checagem else 0):
+                ruins = falas_com_voz_trocada(cliente, destino / f"parte_{p['numero']}.mp3", info, elenco)
+                if not ruins:
+                    break
+                print(f"    voz trocada nas falas {ruins}; refazendo (rodada {rodada + 1})...", flush=True)
+                for k in ruins:
+                    fala_cache(destino, p["numero"], k).unlink(missing_ok=True)
+                info = gerar_parte_dialogo(cliente, ffmpeg, p, vozes, destino)
+            else:
+                if not args.sem_checagem and ruins:
+                    tempos["avisos"].append(f"Parte {p['numero']}: voz ainda trocada nas falas {ruins}; ouça e refaça com --partes")
         else:
             audio, info = asyncio.run(gerar_parte(p, voz, velocidade))
             (destino / f"parte_{p['numero']}.mp3").write_bytes(audio)

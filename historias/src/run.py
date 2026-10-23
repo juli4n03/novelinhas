@@ -72,10 +72,10 @@ def main() -> int:
             print(f"\n=== {script}: voz/ já existe, pulando")
             continue
         if rodar(script, *extra) != 0:
-            print(f"\nParou na etapa '{etapa}'. Corrija e rode de novo com --pasta {pasta.relative_to(RAIZ)}",
+            print(f"\nParou na etapa '{etapa}'. Corrija e rode de novo com --pasta {pasta.name}",
                   file=sys.stderr)
             return 1
-    print(f"\nPronto até '{args.ate}': {pasta.relative_to(RAIZ)}")
+    print(f"\nPronto até '{args.ate}': {pasta.name}")
     return 0
 
 

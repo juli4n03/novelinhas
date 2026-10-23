@@ -51,6 +51,7 @@ DUR_CARTELA = 2.0
 
 # Som
 VOLUME_TRILHA = 0.30     # antes do ducking e da normalização
+VOLUME_TRILHA_DIALOGO = 0.22   # vozes sussurradas do diálogo competiam com o piano (avaliação do Gemini)
 VOLUME_WHOOSH, VOLUME_IMPACTO = 0.45, 0.9
 LUFS_ALVO = -14
 ESTEREO = "aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo"   # voz é mono, trilha é estéreo
@@ -454,7 +455,7 @@ def montar_parte(ffmpeg: str, pasta: Path, roteiro_parte: dict, tempos_parte: di
             idx += 1
         sons = ["[voz]"]
         if musicas:
-            grafo.append(f"{''.join(musicas)}amix=inputs={len(musicas)}:normalize=0,volume={VOLUME_TRILHA}[mus];"
+            grafo.append(f"{''.join(musicas)}amix=inputs={len(musicas)}:normalize=0,volume={VOLUME_TRILHA_DIALOGO if any(s["tipo"] == "fala" for s in tempos_parte["segmentos"]) else VOLUME_TRILHA}[mus];"
                          f"[mus][voz_sc]sidechaincompress=threshold=0.02:ratio=6:attack=30:release=450[trilha]")
             sons.append("[trilha]")
         else:

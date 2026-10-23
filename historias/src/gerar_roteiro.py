@@ -370,6 +370,8 @@ Regras de saída:
   cliffhanger e o CTA (bloco "cliffhanger" nas Partes 1 e 2, "desfecho" na Parte 3).
 - Nenhuma imagem mostra criança. Quando a imagem mostra papel, documento, carta, tela de celular ou placa,
   o prompt diz "with illegible blurred text": sem isso o modelo de imagem escreve palavras reais.
+  Quando o documento é o assunto da imagem, mostre-o dobrado ou virado (verso), com selo ou carimbo em foco,
+  e nunca peça nome ou título escrito nele. Carros e caminhonetes: "generic, no badges, no emblems".
 - "plano_da_virada" (não é narrado): em 2 a 4 frases, o segredo, a prova e como a justiça
   acontece. Escreva-o antes das partes e mantenha os MESMOS fatos nas 3 partes: a Parte 3
   resolve com o que foi plantado nas Partes 1 e 2, sem trocar a natureza do golpe ou do segredo.
@@ -430,7 +432,8 @@ Regras de saída:
   depois QUEM faz o quê e a emoção da cena (a expressão da ficha é só a padrão); depois o cenário principal
   da história, repetido em todo prompt; termina com "{FINAL_PROMPT_IMAGEM[tema]}".
   Nenhuma imagem mostra criança. Papel, documento, carta, tela de celular ou placa: "with illegible blurred
-  text" no prompt (sem isso o modelo de imagem escreve palavras reais).
+  text" no prompt (sem isso o modelo de imagem escreve palavras reais). Documento como assunto da imagem:
+  dobrado ou virado, selo em foco, nunca nome ou título escrito. Veículos: "generic, no badges, no emblems".
 - "bloco": o bloco da estrutura a que a fala pertence ({", ".join(BLOCOS)}).
 - "personagens" (da história): todos os personagens que falam ou são citados, com "papel" e "nome".
   "tipo_justica" (lista da bíblia) e "envolve_policia" como na bíblia.
