@@ -31,10 +31,10 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from gerar_roteiro import (
-    BIBLE, RAIZ, TENTATIVAS_API, erro_transitorio, imagens_da_parte, ler_fichas, ultima_historia,
+    BIBLE, RAIZ, TEMAS, TENTATIVAS_API, erro_transitorio, imagens_da_parte, ler_fichas, ultima_historia,
 )
 
-REFERENCIAS = RAIZ / "assets" / "personagens"
+REFERENCIAS = RAIZ / "assets" / "personagens"   # tema realista; outros temas em subpastas (personagens/frutas/)
 MODELO_PADRAO = "gemini-3.1-flash-lite-image"
 TAMANHO = "1K"
 # US$ por imagem 1K, página oficial de preços em 2026-10-23. Conferir antes de escalar.
@@ -43,10 +43,16 @@ PRECO_POR_IMAGEM = {
     "gemini-3.1-flash-image": 0.067,
     "gemini-3-pro-image": 0.134,
 }
-ESTILO_REFERENCIA = (
-    "character reference portrait, waist-up, facing the camera, plain light gray background, "
-    "soft even studio light, photorealistic, no text, no logos"
-)
+ESTILO_REFERENCIA = {
+    "realista": "character reference portrait, waist-up, facing the camera, plain light gray background, "
+                "soft even studio light, photorealistic, no text, no logos",
+    "frutas": "character reference sheet portrait, waist-up, facing the camera, plain light gray background, "
+              "soft even studio light, high-quality 3D animated feature film render, no text, no logos",
+}
+
+
+def pasta_referencias(tema: str) -> Path:
+    return REFERENCIAS if tema == "realista" else REFERENCIAS / tema
 EXTENSAO = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp"}
 
 
@@ -71,18 +77,46 @@ def plano_historia(roteiro: dict, destino: Path, fichas: dict[str, str]) -> tupl
                 "parte": p["numero"], "cena": i, "papeis": papeis, "prompt": prompt,
                 "pasta": pasta, "nome": f"cena_{i:02d}", "pronta": existente(pasta, f"cena_{i:02d}"),
             })
-    if any("prompt_imagem_hook" not in p for p in roteiro["partes"]):
+    if roteiro.get("formato") != "dialogo" and any("prompt_imagem_hook" not in p for p in roteiro["partes"]):
         avisos.append("roteiro em formato antigo: sem imagem própria do hook")
     if any("personagens" not in c for p in roteiro["partes"] for c in p["cenas"]):
         avisos.append("roteiro sem 'personagens' por cena: papéis reconhecidos pelo texto do prompt")
     return plano, avisos
 
 
-def plano_referencias(fichas: dict[str, str]) -> list[dict]:
+def plano_referencias(fichas: dict[str, str], tema: str) -> list[dict]:
+    refs = pasta_referencias(tema)
     return [{
-        "papel": papel, "prompt": f"{ficha}, {ESTILO_REFERENCIA}", "papeis": [],
-        "pasta": REFERENCIAS, "nome": papel, "pronta": existente(REFERENCIAS, papel),
+        "papel": papel, "prompt": f"{ficha}, {ESTILO_REFERENCIA[tema]}", "papeis": [],
+        "pasta": refs, "nome": papel, "pronta": existente(refs, papel),
     } for papel, ficha in fichas.items()]
+
+
+def texto_legivel(dados: bytes, mime: str) -> str | None:
+    """O modelo de imagem às vezes escreve palavras reais em documentos e placas (bíblia: sem texto).
+
+    O Gemini de texto (free tier) confere; devolve as palavras lidas, ou None. Sem chave ou com erro, não confere.
+    """
+    chave = os.environ.get("GEMINI_API_KEY", "")
+    if not chave or chave == "cole_sua_chave_aqui":
+        return None
+    from google import genai
+    from google.genai import errors, types
+
+    esquema = {"type": "object", "properties": {"tem_texto": {"type": "boolean"}, "palavras": {"type": "string"}},
+               "required": ["tem_texto", "palavras"]}
+    cliente = genai.Client(api_key=chave)   # em variável: um Client sem referência é fechado antes da chamada
+    try:
+        r = cliente.models.generate_content(
+            model=os.environ.get("GEMINI_MODEL", "gemini-3.8-flash"),
+            contents=[types.Part.from_bytes(data=dados, mime_type=mime),
+                      "Does this image contain legible words (in any language) that a viewer could read? "
+                      "Ignore illegible scribbles and signatures. Return the words you can read."],
+            config=types.GenerateContentConfig(response_mime_type="application/json", response_schema=esquema))
+        resultado = json.loads(r.text or "{}")
+    except (errors.APIError, json.JSONDecodeError):
+        return None
+    return (resultado.get("palavras") or "sim") if resultado.get("tem_texto") else None
 
 
 def gerar_imagem(cliente, modelo: str, prompt: str, referencias: list[tuple[str, Path]],
@@ -121,6 +155,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--pasta", type=Path, help="pasta da história em output/ (padrão: a mais recente)")
     ap.add_argument("--referencias", action="store_true", help="gera as referências dos personagens, não a história")
+    ap.add_argument("--tema", choices=TEMAS, default="realista", help="tema das referências (com --referencias)")
     ap.add_argument("--modelo", default=None, help=f"padrão: IMAGEM_MODEL do .env ou {MODELO_PADRAO}")
     ap.add_argument("--limite", type=int, help="gera no máximo N imagens nesta rodada (para testar)")
     ap.add_argument("--cenas", nargs="+", metavar="PARTE:CENA",
@@ -131,25 +166,29 @@ def main() -> int:
 
     load_dotenv(RAIZ / ".env")
     modelo = args.modelo or os.environ.get("IMAGEM_MODEL", MODELO_PADRAO)
-    fichas = ler_fichas(BIBLE.read_text(encoding="utf-8"))
+    bible = BIBLE.read_text(encoding="utf-8")
     avisos: list[str] = []
 
     if args.referencias:
-        plano, proporcao, relatorio = plano_referencias(fichas), "3:4", None
-        print(f"Referências de personagens em {REFERENCIAS.relative_to(RAIZ)}")
+        tema = args.tema
+        fichas = ler_fichas(bible, tema)
+        plano, proporcao, relatorio = plano_referencias(fichas, tema), "3:4", None
+        print(f"Referências de personagens ({tema}) em {pasta_referencias(tema).relative_to(RAIZ)}")
     else:
         pasta = args.pasta.resolve() if args.pasta else ultima_historia()
         if pasta is None or not (pasta / "roteiro.json").exists():
             print("Nenhum roteiro.json encontrado (rode a etapa 1 ou passe --pasta).", file=sys.stderr)
             return 1
         roteiro = json.loads((pasta / "roteiro.json").read_text(encoding="utf-8"))
+        tema = roteiro.get("tema", "realista")
+        fichas = ler_fichas(bible, tema)
         destino = pasta / "imagens"
         plano, avisos = plano_historia(roteiro, destino, fichas)
         proporcao, relatorio = "9:16", destino / "imagens.json"
-        print(f"História: {roteiro['titulo']}  ({pasta.name})")
-        faltam_refs = sorted({p for item in plano for p in item["papeis"] if not existente(REFERENCIAS, p)})
+        print(f"História: {roteiro['titulo']}  ({pasta.name}, tema {tema})")
+        faltam_refs = sorted({p for item in plano for p in item["papeis"] if not existente(pasta_referencias(tema), p)})
         if faltam_refs:
-            avisos.append(f"sem referência para {', '.join(faltam_refs)} (rode --referencias): rosto não fica fixo")
+            avisos.append(f"sem referência para {', '.join(faltam_refs)} (rode --referencias --tema {tema}): rosto não fica fixo")
 
     pendentes = [item for item in plano if not item["pronta"]]
     if args.cenas and not args.referencias:
@@ -198,7 +237,7 @@ def main() -> int:
     geradas = 0
     for item in pendentes:
         onde = item.get("papel") or f"parte {item['parte']} cena {item['cena']:02d}"
-        refs = [(p, existente(REFERENCIAS, p)) for p in item["papeis"]]
+        refs = [(p, existente(pasta_referencias(tema), p)) for p in item["papeis"]]
         refs = [(p, arq) for p, arq in refs if arq]
         print(f"  {onde}" + (f" (refs: {', '.join(p for p, _ in refs)})" if refs else "") + "...")
         try:
@@ -220,11 +259,14 @@ def main() -> int:
         arq = item["pasta"] / f"{item['nome']}{EXTENSAO.get(mime, '.png')}"
         arq.write_bytes(dados)
         geradas += 1
+        texto = texto_legivel(dados, mime) if relatorio else None
+        if texto:
+            avisos.append(f"{onde}: imagem com texto legível ({texto[:60]}); apague {arq.name} e refaça")
         if relatorio:
             registros["imagens"].append({
                 "parte": item["parte"], "cena": item["cena"], "arquivo": str(arq.relative_to(relatorio.parent)),
                 "referencias": [p for p, _ in refs], "modelo": modelo, "data": date.today().isoformat(),
-                "prompt": item["prompt"],
+                "prompt": item["prompt"], "texto_legivel": texto,
             })
 
     if relatorio:
