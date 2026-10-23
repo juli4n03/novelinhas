@@ -1,21 +1,25 @@
 """
-Etapa 4 da esteira: monta o vídeo 9:16 de cada parte (Ken Burns + narração + legendas + trilha opcional).
+Etapa 4 da esteira: monta o vídeo 9:16 de cada parte.
 
-Lê o que as etapas anteriores deixaram na pasta da história:
-    roteiro.json           -> bloco de cada cena (escolhe o movimento de câmera)
-    voz/parte_N.mp3        -> narração
-    voz/tempos.json        -> quando cada imagem entra e sai, e o tempo de cada palavra (legendas)
-    imagens/parte_N/cena_XX.*
+O que entra em cada parte:
+    - imagens com movimento (Ken Burns pelo bloco da cena) e troca de enquadramento a cada ~3s
+      (plano aberto / close no rosto, rostos localizados pelo Gemini e guardados em imagens/rostos.json);
+    - dissolução curta quando a imagem muda, corte seco quando só o enquadramento muda;
+    - narração (voz/parte_N.mp3) + trilha por clima (assets/trilha/, troca conforme o bloco, abaixa sob a voz)
+      + efeitos (whoosh na mudança de bloco, impacto na virada e no final), tudo normalizado em -14 LUFS;
+    - legendas de até 3 palavras sincronizadas por palavra;
+    - cartela final: último quadro congelado em preto e branco com "CONTINUA..." (ou "FIM" na última parte).
 
 Uso:
     python src/montar_video.py                                   # história mais recente
-    python src/montar_video.py --pasta output/<data>-<slug> --partes 1
-    python src/montar_video.py --trilha assets/trilha/minha.mp3  # música de fundo baixinha
+    python src/montar_video.py --pasta output/<data>-<slug> --partes 1 --sobrescrever
+    python src/montar_video.py --sem-rostos                      # não chama o Gemini (close no centro)
     python src/montar_video.py --dry-run                         # mostra as tomadas sem renderizar
 
 Saída:
     video/parte_N.mp4      -> 1080x1920, 30 fps, H.264 + AAC, pronto para postar
-    video/parte_N.ass      -> legendas (dá para corrigir à mão e remontar)
+    video/parte_N.ass      -> legendas e cartela (dá para corrigir à mão e remontar)
+    video/post_parte_N.txt -> legenda do post + hashtags
 """
 
 import argparse
@@ -26,16 +30,39 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
-from gerar_roteiro import RAIZ, ultima_historia
+from dotenv import load_dotenv
+
+from gerar_roteiro import BIBLE, RAIZ, TENTATIVAS_API, erro_transitorio, ler_itens, ultima_historia
 
 LARGURA, ALTURA, FPS = 1080, 1920, 30
 # TikTok só monetiza vídeo com 1 minuto ou mais: parte curta segura a última imagem (áudio com silêncio).
 MIN_DURACAO_VIDEO = 61.0
 ESCALA_KB = 2   # renderiza o zoom numa imagem 2x maior: sem isso o zoompan treme
-VOLUME_TRILHA = 0.12
-PALAVRAS_POR_LEGENDA = 4
+
+# Ritmo (referências trocam de plano a cada 2-4s).
+ALVO_TOMADA = 3.2        # s por enquadramento
+DUR_DISSOLVE = 0.25      # flash branco quando o bloco da história muda
+TRANSICAO = "fadewhite"
+CLOSE_FRACAO = 0.6       # altura do close em relação à imagem (mais fechado borra a imagem de 1K)
+DUR_CARTELA = 2.0
+
+# Som
+VOLUME_TRILHA = 0.30     # antes do ducking e da normalização
+VOLUME_WHOOSH, VOLUME_IMPACTO = 0.45, 0.9
+LUFS_ALVO = -14
+ESTEREO = "aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo"   # voz é mono, trilha é estéreo
+SFX = RAIZ / "assets" / "sfx"
+# Clima da trilha por bloco (seção "Trilhas" da bíblia). O hook herda o clima da tomada seguinte.
+CLIMA_POR_BLOCO = {
+    "contexto": "tristeza", "escalada": "tristeza",
+    "virada": "tensao", "cliffhanger": "tensao", "punch": "tensao",
+    "desfecho": "redencao", "punch_final": "redencao",
+}
+
+PALAVRAS_POR_LEGENDA = 3
 PAUSA_QUEBRA = 0.35   # silêncio (s) entre palavras que força nova legenda
 # Legenda não termina nessas palavras ("NO CHÃO DA" / "COZINHA"): elas passam para a legenda seguinte.
 FRACAS = set("a o as os um uma de da do das dos em no na nos nas e que meu minha meus minhas seu sua "
@@ -49,10 +76,10 @@ MOVIMENTO = {
     "virada":      {"z": "1+0.15*p",               "x": "centro"},
     "cliffhanger": {"z": "1+0.12*min(1,p/0.4)",    "x": "centro"},
     "desfecho":    {"z": "1.15-0.15*p",            "x": "centro"},
-    # Cliffhanger + CTA ficam sobre a imagem da última cena: corta para um enquadramento mais fechado
-    # da mesma imagem (punch-in), senão a tomada final passa de 15s parada.
+    # Cliffhanger + CTA ficam sobre a imagem da última cena: abre num enquadramento mais fechado.
     "punch":       {"z": "1.25+0.10*min(1,p/0.4)", "x": "centro"},
     "punch_final": {"z": "1.30-0.15*p",            "x": "centro"},
+    "close":       {"z": "1+0.05*p",               "x": "centro"},
 }
 FINAIS = {"cliffhanger", "cta", "pergunta", "fechamento"}
 
@@ -64,7 +91,9 @@ WrapStyle: 0
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Legenda,Arial,92,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,7,2,2,150,150,560,1
+Style: Legenda,Arial Black,82,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,6,2,2,150,150,560,1
+Style: Cartela,Arial Black,130,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,2,0,1,9,3,5,80,80,0,1
+Style: CartelaSub,Arial Black,60,&H0000E5FF,&H0000E5FF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,5,2,5,80,80,0,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -79,6 +108,88 @@ def achar_ffmpeg() -> str | None:
     candidatos += sorted(glob.glob(os.path.join(local, "Microsoft", "WinGet", "Packages", "Gyan.FFmpeg*", "*", "bin", "ffmpeg.exe")))
     return next((c for c in candidatos if c and os.path.isfile(c)), None)
 
+
+def rodar(cmd: list[str], cwd: Path | None = None) -> str:
+    r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if r.returncode != 0:
+        raise RuntimeError(f"ffmpeg falhou ({r.returncode}):\n{r.stderr[-1500:]}")
+    return r.stdout
+
+
+def dimensoes(ffmpeg: str, img: Path) -> tuple[int, int]:
+    ffprobe = str(Path(ffmpeg).with_name("ffprobe.exe" if ffmpeg.endswith(".exe") else "ffprobe"))
+    w, h = rodar([ffprobe, "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
+                  "-of", "csv=p=0", str(img)]).strip().split(",")[:2]
+    return int(w), int(h)
+
+
+def imagem_da_cena(pasta: Path, parte: int, cena: int) -> Path | None:
+    return next(iter(sorted((pasta / "imagens" / f"parte_{parte}").glob(f"cena_{cena:02d}.*"))), None)
+
+
+# ---------------------------------------------------------------- rostos (para os closes)
+
+def detectar_rostos(pasta: Path, imagens: list[Path]) -> dict[str, list[list[int]]]:
+    """Caixas dos rostos de cada imagem ([ymin, xmin, ymax, xmax] em 0-1000), com cache em imagens/rostos.json.
+
+    Usa o Gemini de texto (free tier). Sem chave ou com erro, a imagem fica sem rostos e o close vai no centro.
+    """
+    cache_arq = pasta / "imagens" / "rostos.json"
+    cache = json.loads(cache_arq.read_text(encoding="utf-8")) if cache_arq.exists() else {}
+    faltam = [img for img in imagens if img.relative_to(pasta / "imagens").as_posix() not in cache]
+    chave = os.environ.get("GEMINI_API_KEY", "")
+    if faltam and chave and chave != "cole_sua_chave_aqui":
+        from google import genai
+        from google.genai import errors, types
+
+        cliente = genai.Client(api_key=chave)
+        esquema = {"type": "array", "items": {"type": "object", "properties": {
+            "box_2d": {"type": "array", "items": {"type": "integer"}}}, "required": ["box_2d"]}}
+        config = types.GenerateContentConfig(response_mime_type="application/json", response_schema=esquema)
+        pedido = ("Find the faces of the people or characters in this image (for cartoon fruit or vegetable "
+                  "characters, the face area). Return at most 3, largest first, as box_2d = "
+                  "[ymin, xmin, ymax, xmax] normalized to 0-1000. Empty list if there is no face.")
+        print(f"  Localizando rostos em {len(faltam)} imagens (Gemini)...", flush=True)
+        for img in faltam:
+            parte = types.Part.from_bytes(data=img.read_bytes(), mime_type="image/jpeg" if img.suffix == ".jpg" else "image/png")
+            for tentativa in range(1, TENTATIVAS_API + 1):
+                try:
+                    r = cliente.models.generate_content(model=os.environ.get("GEMINI_MODEL", "gemini-3.8-flash"),
+                                                        contents=[parte, pedido], config=config)
+                    caixas = [f["box_2d"] for f in json.loads(r.text or "[]") if len(f.get("box_2d", [])) == 4]
+                    break
+                except errors.APIError as e:
+                    if not erro_transitorio(e) or tentativa == TENTATIVAS_API:
+                        print(f"  AVISO: rostos de {img.name}: {e.code} {e.status}; close vai no centro")
+                        caixas = None
+                        break
+                    time.sleep(20 * tentativa)
+                except json.JSONDecodeError:
+                    caixas = []
+                    break
+            if caixas is not None:
+                cache[img.relative_to(pasta / "imagens").as_posix()] = caixas
+        cache_arq.write_text(json.dumps(cache, indent=1), encoding="utf-8")
+    return cache
+
+
+def caixa_close(w: int, h: int, rosto: list[int] | None) -> tuple[int, int, int, int]:
+    """Recorte 9:16 (x, y, largura, altura) em pixels: rosto no terço de cima, ~60% da altura da imagem."""
+    ch = int(h * CLOSE_FRACAO)
+    cw = int(ch * 9 / 16)
+    if cw > w:
+        cw, ch = w, int(w * 16 / 9)
+    if rosto:
+        y0, x0, y1, x1 = (v / 1000 for v in rosto)
+        cx, cy = (x0 + x1) / 2 * w, (y0 + y1) / 2 * h
+    else:
+        cx, cy = w / 2, h * 0.35
+    x = min(max(int(cx - cw / 2), 0), w - cw)
+    y = min(max(int(cy - ch * 0.35), 0), h - ch)
+    return x, y, cw - cw % 2, ch - ch % 2
+
+
+# ---------------------------------------------------------------- tomadas
 
 def tomadas(roteiro_parte: dict, tempos_parte: dict) -> list[dict]:
     """Junta segmentos seguidos que usam a mesma imagem numa tomada só.
@@ -100,16 +211,91 @@ def tomadas(roteiro_parte: dict, tempos_parte: dict) -> list[dict]:
     return lista
 
 
-def filtro_ken_burns(bloco: str, frames: int) -> str:
+def planejar(lista: list[dict], rostos_da_cena) -> list[dict]:
+    """Quebra cada tomada longa em enquadramentos de ~3s alternando aberto e close nos rostos."""
+    planos = []
+    for t in lista:
+        dur = t["fim"] - t["inicio"]
+        n = 1 if t["bloco"] == "hook" or dur < ALVO_TOMADA * 1.4 else max(1, round(dur / ALVO_TOMADA))
+        rostos = rostos_da_cena(t["cena"])
+        # mesma imagem da tomada anterior (punch-in do cliffhanger): começa no enquadramento oposto,
+        # senão é close seguido de close no mesmo rosto e o corte não aparece
+        mesma = bool(planos) and planos[-1]["cena"] == t["cena"]
+        comeca_close = (not planos[-1]["close"]) if mesma else False
+        for j in range(n):
+            ini = t["inicio"] + dur * j / n
+            fim = t["inicio"] + dur * (j + 1) / n
+            close = (j + comeca_close) % 2 == 1
+            rosto = rostos[(j // 2) % len(rostos)] if close and rostos else None
+            planos.append({**t, "inicio": ini, "fim": fim, "close": close, "rosto": rosto,
+                           # flash só quando muda o bloco da história; o resto é corte seco
+                           # (dissolver rosto sobre rosto dá "dupla exposição": avaliação do Gemini, 2026-10-23)
+                           "dissolve": j == 0 and bool(planos) and planos[-1]["cena"] != t["cena"]
+                                       and planos[-1]["bloco"] != t["bloco"]})
+    return planos
+
+
+def climas(planos: list[dict]) -> list[tuple[str, float, float]]:
+    """Trechos (clima, início, fim) da trilha; o hook herda o clima seguinte."""
+    trechos = []
+    for k, p in enumerate(planos):
+        bloco = p["bloco"] if p["bloco"] != "hook" else next((q["bloco"] for q in planos[k + 1:] if q["bloco"] != "hook"), "escalada")
+        clima = CLIMA_POR_BLOCO.get(bloco, "tristeza")
+        if trechos and trechos[-1][0] == clima:
+            trechos[-1] = (clima, trechos[-1][1], p["fim"])
+        else:
+            trechos.append((clima, p["inicio"], p["fim"]))
+    return trechos
+
+
+def efeitos(planos: list[dict]) -> list[tuple[str, float]]:
+    """(efeito, instante): whoosh quando o bloco muda de imagem para imagem, impacto na 1ª virada."""
+    lista, virada = [], False
+    for k, p in enumerate(planos[1:], start=1):
+        anterior = planos[k - 1]
+        if p["bloco"] == "virada" and not virada:
+            lista.append(("impacto", p["inicio"]))
+            virada = True
+        elif p["dissolve"] and p["bloco"] != anterior["bloco"]:
+            lista.append(("whoosh", max(p["inicio"] - 0.25, 0)))
+        elif p["bloco"] in ("punch", "punch_final") and anterior["bloco"] not in ("punch", "punch_final"):
+            lista.append(("whoosh", max(p["inicio"] - 0.25, 0)))
+    return lista
+
+
+# ---------------------------------------------------------------- filtros
+
+def zoom_expr(bloco: str, frames: int) -> tuple[str, str]:
     mov = MOVIMENTO.get(bloco, MOVIMENTO["escalada"])
     p = f"(on/{max(frames - 1, 1)})"
-    z = mov["z"].replace("p", p)
     x = f"(iw-iw/zoom)*{p}" if mov["x"] == "pan" else "iw/2-(iw/zoom/2)"
-    w, h = LARGURA * ESCALA_KB, ALTURA * ESCALA_KB
-    return (f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},"
-            f"zoompan=z='{z}':x='{x}':y='ih/2-(ih/zoom/2)':d={frames}:s={LARGURA}x{ALTURA}:fps={FPS},"
-            f"setsar=1,format=yuv420p")
+    return mov["z"].replace("p", p), x
 
+
+def filtro_plano(plano: dict, frames: int, dims: tuple[int, int], congelado: bool = False) -> str:
+    """Recorte (se close) + Ken Burns; congelado = cartela final, parado no último quadro e sem cor."""
+    w, h = LARGURA * ESCALA_KB, ALTURA * ESCALA_KB
+    if plano["close"]:
+        x, y, cw, ch = caixa_close(*dims, plano["rosto"])
+        base = f"crop={cw}:{ch}:{x}:{y},scale={w}:{h}"
+        bloco = "close"
+    else:
+        base = f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}"
+        bloco = plano["bloco"]
+    if congelado:
+        # zoom do último quadro da tomada: a cartela "congela" exatamente onde o movimento parou
+        z_final = eval(MOVIMENTO.get(bloco, MOVIMENTO["escalada"])["z"].replace("p", "1"), {"min": min})
+        z, x = f"{z_final}", "iw/2-(iw/zoom/2)"
+        if MOVIMENTO.get(bloco, {}).get("x") == "pan":
+            x = "(iw-iw/zoom)"
+    else:
+        z, x = zoom_expr(bloco, frames)
+    sem_cor = ",hue=s=0" if congelado else ""
+    return (f"{base},zoompan=z='{z}':x='{x}':y='ih/2-(ih/zoom/2)':d={frames}:s={LARGURA}x{ALTURA}:fps={FPS},"
+            f"setsar=1{sem_cor},format=yuv420p")
+
+
+# ---------------------------------------------------------------- legendas
 
 def tempo_ass(t: float) -> str:
     cs = int(round(t * 100))
@@ -117,7 +303,7 @@ def tempo_ass(t: float) -> str:
 
 
 def agrupar(palavras: list[dict]) -> list[list[dict]]:
-    """Até 4 palavras por legenda; quebra em pausa longa; não termina em palavra fraca; sem palavra órfã no fim."""
+    """Até 3 palavras por legenda; quebra em pausa longa; não termina em palavra fraca; sem palavra órfã no fim."""
     grupos, atual = [], []
     for w in palavras:
         pausa = bool(atual) and w["inicio"] - atual[-1]["fim"] > PAUSA_QUEBRA
@@ -137,73 +323,158 @@ def agrupar(palavras: list[dict]) -> list[list[dict]]:
     return grupos
 
 
-def legendas_ass(tempos_parte: dict) -> str:
+def legendas_ass(tempos_parte: dict, cartela: tuple[float, float, str, str] | None) -> str:
     """Legendas por grupo de palavras; cada segmento (frase do roteiro) começa uma legenda nova."""
     grupos = [g for s in tempos_parte["segmentos"] for g in agrupar(s["palavras"])]
-    linhas = []
+    # formato diálogo: passagem de tempo ("3 SEMANAS DEPOIS") no alto da tela, no começo da fala
+    linhas = [f"Dialogue: 2,{tempo_ass(s['inicio'])},{tempo_ass(s['inicio'] + 1.8)},CartelaSub,,0,0,0,,"
+              f"{{\\fad(150,150)\\pos({LARGURA // 2},330)}}{s['cartela']}"
+              for s in tempos_parte["segmentos"] if s.get("cartela")]
     for k, g in enumerate(grupos):
         inicio = g[0]["inicio"]
         # Fica na tela até a próxima legenda (sem piscar), mas no máximo 0,6s além da última palavra.
         fim = min(grupos[k + 1][0]["inicio"], g[-1]["fim"] + 0.6) if k + 1 < len(grupos) else g[-1]["fim"] + 0.6
+        if cartela:
+            fim = min(fim, cartela[0])
         texto = " ".join(w["texto"] for w in g).upper()
         linhas.append(f"Dialogue: 0,{tempo_ass(inicio)},{tempo_ass(fim)},Legenda,,0,0,0,,{texto}")
+    if cartela:
+        ini, fim, titulo, sub = cartela
+        # \fad + \t: entra com um "pop" (escala 140% -> 100%) em 0,25s
+        linhas.append(f"Dialogue: 1,{tempo_ass(ini)},{tempo_ass(fim)},Cartela,,0,0,0,,"
+                      f"{{\\fad(120,0)\\fscx140\\fscy140\\t(0,250,\\fscx100\\fscy100)}}{titulo}")
+        if sub:
+            linhas.append(f"Dialogue: 1,{tempo_ass(ini + 0.3)},{tempo_ass(fim)},CartelaSub,,0,0,0,,"
+                          f"{{\\fad(150,0)\\pos({LARGURA // 2},{ALTURA // 2 + 150})}}{sub}")
     return ESTILO_ASS + "\n".join(linhas) + "\n"
 
 
-def imagem_da_cena(pasta: Path, parte: int, cena: int) -> Path | None:
-    return next(iter(sorted((pasta / "imagens" / f"parte_{parte}").glob(f"cena_{cena:02d}.*"))), None)
+# ---------------------------------------------------------------- som
+
+def garantir_sfx(ffmpeg: str) -> None:
+    """Sintetiza os efeitos uma vez (ffmpeg puro, sem direitos autorais)."""
+    SFX.mkdir(parents=True, exist_ok=True)
+    if not (SFX / "whoosh.wav").exists():
+        rodar([ffmpeg, "-y", "-loglevel", "error", "-f", "lavfi", "-i", "anoisesrc=d=0.8:c=pink:a=0.8:r=44100",
+               "-af", "highpass=f=400,lowpass=f=5000,afade=t=in:d=0.45:curve=exp,afade=t=out:st=0.45:d=0.35,"
+                      "aecho=0.6:0.4:40:0.3,volume=1.2", str(SFX / "whoosh.wav")])
+    if not (SFX / "impacto.wav").exists():
+        rodar([ffmpeg, "-y", "-loglevel", "error",
+               "-f", "lavfi", "-i", "aevalsrc=exprs='sin(2*PI*(58-30*t)*t)*exp(-2.5*t)':d=2:s=44100",
+               "-f", "lavfi", "-i", "anoisesrc=d=0.25:c=brown:a=0.9:r=44100",
+               "-filter_complex", "[1:a]lowpass=f=300,afade=t=out:st=0.05:d=0.2[r];"
+                                  "[0:a][r]amix=inputs=2:normalize=0,aecho=0.7:0.5:90:0.25,volume=1.4",
+               str(SFX / "impacto.wav")])
 
 
-def rodar(cmd: list[str], cwd: Path | None = None) -> None:
-    r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace")
-    if r.returncode != 0:
-        raise RuntimeError(f"ffmpeg falhou ({r.returncode}):\n{r.stderr[-1500:]}")
+# ---------------------------------------------------------------- montagem
 
-
-def montar_parte(ffmpeg: str, pasta: Path, roteiro_parte: dict, tempos_parte: dict,
-                 trilha: Path | None, destino: Path) -> list[str]:
+def montar_parte(ffmpeg: str, pasta: Path, roteiro_parte: dict, tempos_parte: dict, total_partes: int,
+                 rostos: dict, trilhas: dict[str, Path], destino: Path) -> list[str]:
     n = roteiro_parte["numero"]
     avisos = []
     lista = tomadas(roteiro_parte, tempos_parte)
-    duracao = max(tempos_parte["duracao"], MIN_DURACAO_VIDEO)
-    if tempos_parte["duracao"] < MIN_DURACAO_VIDEO:
-        lista[-1]["fim"] = duracao
-        avisos.append(f"Parte {n}: narração com {tempos_parte['duracao']:.1f}s; última imagem estendida até "
-                      f"{duracao:.0f}s para passar de 1 minuto")
+    fim_narracao = tempos_parte["duracao"]
+    duracao = max(fim_narracao + DUR_CARTELA, MIN_DURACAO_VIDEO)
+    if duracao - DUR_CARTELA > fim_narracao:
+        lista[-1]["fim"] = duracao - DUR_CARTELA
+        avisos.append(f"Parte {n}: narração com {fim_narracao:.1f}s; última imagem estendida para passar de 1 minuto")
+
+    imgs = {t["cena"]: imagem_da_cena(pasta, n, t["cena"]) for t in lista}
+    for cena, img in imgs.items():
+        if img is None:
+            raise RuntimeError(f"Parte {n}: falta imagens/parte_{n}/cena_{cena:02d} (rode a etapa 2)")
+    chave = lambda cena: imgs[cena].relative_to(pasta / "imagens").as_posix()
+    planos = planejar(lista, lambda cena: rostos.get(chave(cena), []))
+    dims = {cena: dimensoes(ffmpeg, img) for cena, img in imgs.items()}
+    inicio_cartela = duracao - DUR_CARTELA
+    cartela_plano = {**planos[-1], "inicio": inicio_cartela, "fim": duracao, "dissolve": False}
+
     with tempfile.TemporaryDirectory(prefix=f"montagem_p{n}_") as tmp:
         tmp = Path(tmp)
-        clipes = []
-        for k, t in enumerate(lista):
-            img = imagem_da_cena(pasta, n, t["cena"])
-            if img is None:
-                raise RuntimeError(f"Parte {n}: falta imagens/parte_{n}/cena_{t['cena']:02d} (rode a etapa 2)")
-            # Frames pela posição absoluta, para a soma das tomadas não escorregar em relação ao áudio.
-            frames = round(t["fim"] * FPS) - round(t["inicio"] * FPS)
-            clipe = tmp / f"tomada_{k:02d}.mp4"
-            rodar([ffmpeg, "-y", "-loglevel", "error", "-i", str(img), "-vf", filtro_ken_burns(t["bloco"], frames),
+        todos = planos + [cartela_plano]
+        clipes, grupos = [], []
+        dissolve_frames = round(DUR_DISSOLVE * FPS)
+        for k, p in enumerate(todos):
+            proximo = todos[k + 1] if k + 1 < len(todos) else None
+            # Antes de um dissolve o clipe dura um pouco mais que seu tempo na tela: a transição come a sobra.
+            extra = dissolve_frames if proximo and proximo["dissolve"] else 0
+            frames = round(p["fim"] * FPS) - round(p["inicio"] * FPS) + extra
+            clipe = tmp / f"plano_{k:02d}.mp4"
+            filtro = filtro_plano(p, frames, dims[p["cena"]], congelado=(k == len(todos) - 1))
+            rodar([ffmpeg, "-y", "-loglevel", "error", "-i", str(imgs[p["cena"]]), "-vf", filtro,
                    "-frames:v", str(frames), "-c:v", "libx264", "-preset", "veryfast", "-crf", "14", str(clipe)])
             clipes.append(clipe)
-        (tmp / "lista.txt").write_text("".join(f"file '{c.name}'\n" for c in clipes), encoding="utf-8")
+            # Grupos de clipes ligados por corte seco; entre um grupo e outro, dissolve.
+            if k == 0 or p["dissolve"]:
+                grupos.append({"inicio": round(p["inicio"] * FPS) / FPS, "clipes": []})
+            grupos[-1]["clipes"].append(k)
+
+        titulo, sub = ("CONTINUA...", f"PARTE {n + 1} NO PERFIL") if n < total_partes else ("FIM", "COMENTA O QUE VOCÊ FARIA")
         ass = destino / f"parte_{n}.ass"
-        ass.write_text(legendas_ass(tempos_parte), encoding="utf-8")
+        ass.write_text(legendas_ass(tempos_parte, (inicio_cartela, duracao, titulo, sub)), encoding="utf-8")
         shutil.copy(ass, tmp / "legendas.ass")   # caminho relativo: o filtro subtitles não lida bem com "C:\"
 
-        audio = pasta / "voz" / f"parte_{n}.mp3"
-        cmd = [ffmpeg, "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", "lista.txt", "-i", str(audio)]
-        # apad completa a narração com silêncio quando a última imagem foi estendida; -t corta no tamanho certo.
-        if trilha:
-            cmd += ["-stream_loop", "-1", "-i", str(trilha), "-filter_complex",
-                    f"[0:v]subtitles=legendas.ass[v];[1:a]apad[n];[2:a]volume={VOLUME_TRILHA}[t];"
-                    f"[n][t]amix=inputs=2:duration=first:normalize=0[a]", "-map", "[v]", "-map", "[a]"]
+        # --- vídeo: cortes secos = concat dentro do grupo; dissolve = xfade entre grupos.
+        # (xfade de 1 quadro para simular corte encerra a cadeia antes da hora: testado no ffmpeg 9.)
+        cmd = [ffmpeg, "-y", "-loglevel", "error"]
+        for c in clipes:
+            cmd += ["-i", c.name]
+        # mesma base de tempo em todos os clipes, senão o xfade recusa
+        grafo = [f"[{k}:v]fps={FPS},settb=AVTB,setpts=PTS-STARTPTS[c{k}]" for k in range(len(clipes))]
+        for g, grupo in enumerate(grupos):
+            entradas = "".join(f"[c{k}]" for k in grupo["clipes"])
+            grafo.append(f"{entradas}concat=n={len(grupo['clipes'])}:v=1:a=0[g{g}]")
+        atual = "[g0]"
+        for g, grupo in enumerate(grupos[1:], start=1):
+            saida = f"[x{g}]"
+            grafo.append(f"{atual}[g{g}]xfade=transition={TRANSICAO}:duration={DUR_DISSOLVE}:offset={grupo['inicio']:.4f}{saida}")
+            atual = saida
+        grafo.append(f"{atual}subtitles=legendas.ass[v]")
+
+        # --- áudio: narração + trilha por clima (abaixa sob a voz) + efeitos, normalizado
+        idx = len(clipes)
+        cmd += ["-i", str(pasta / "voz" / f"parte_{n}.mp3")]
+        grafo.append(f"[{idx}:a]{ESTEREO},apad,atrim=0:{duracao:.3f}[voz_];[voz_]asplit=2[voz][voz_sc]")
+        idx += 1
+        musicas = []
+        for j, (clima, ini, fim) in enumerate(climas(planos)):
+            trilha = trilhas.get(clima)
+            if not trilha:
+                continue
+            fim = duracao if j == len(climas(planos)) - 1 else fim
+            a, b = max(ini - 0.5, 0), min(fim + 0.5, duracao)
+            cmd += ["-i", str(trilha)]
+            fade_saida = 1.5 if fim >= duracao else 1.0
+            grafo.append(f"[{idx}:a]{ESTEREO},atrim={a:.3f}:{b:.3f},asetpts=PTS-STARTPTS,"
+                         f"afade=t=in:d=1,afade=t=out:st={max(b - a - fade_saida, 0):.3f}:d={fade_saida},"
+                         f"adelay={int(a * 1000)}:all=1[m{j}]")
+            musicas.append(f"[m{j}]")
+            idx += 1
+        sons = ["[voz]"]
+        if musicas:
+            grafo.append(f"{''.join(musicas)}amix=inputs={len(musicas)}:normalize=0,volume={VOLUME_TRILHA}[mus];"
+                         f"[mus][voz_sc]sidechaincompress=threshold=0.02:ratio=6:attack=30:release=450[trilha]")
+            sons.append("[trilha]")
         else:
-            cmd += ["-filter_complex", "[0:v]subtitles=legendas.ass[v];[1:a]apad[a]", "-map", "[v]", "-map", "[a]"]
+            avisos.append(f"Parte {n}: sem trilha (rode src/gerar_trilhas.py)")
+        eventos = efeitos(planos) + [("impacto", inicio_cartela)]
+        for j, (nome, instante) in enumerate(eventos):
+            cmd += ["-i", str(SFX / f"{nome}.wav")]
+            vol = VOLUME_IMPACTO if nome == "impacto" else VOLUME_WHOOSH
+            grafo.append(f"[{idx}:a]{ESTEREO},volume={vol},adelay={int(instante * 1000)}:all=1[s{j}]")
+            sons.append(f"[s{j}]")
+            idx += 1
+        grafo.append(f"{''.join(sons)}amix=inputs={len(sons)}:duration=first:normalize=0,"
+                     f"loudnorm=I={LUFS_ALVO}:TP=-1.5:LRA=11,aresample=44100[a]")
+
         saida = destino / f"parte_{n}.mp4"
-        cmd += ["-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p", "-r", str(FPS),
+        (tmp / "grafo.txt").write_text(";\n".join(grafo), encoding="utf-8")
+        cmd += ["-/filter_complex", "grafo.txt", "-map", "[v]", "-map", "[a]",
+                "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p", "-r", str(FPS),
                 "-c:a", "aac", "-b:a", "192k", "-t", f"{duracao:.3f}", "-movflags", "+faststart", str(saida.resolve())]
         rodar(cmd, cwd=tmp)
-    if not trilha:
-        avisos.append(f"Parte {n}: sem trilha (passe --trilha ou ponha um .mp3 em assets/trilha/)")
-    print(f"  Parte {n}: {len(lista)} tomadas, {duracao:.1f}s -> {saida.relative_to(RAIZ)}")
+    print(f"  Parte {n}: {len(planos)} enquadramentos ({len(lista)} imagens), {duracao:.1f}s -> {pasta.name}/video/{saida.name}")
     return avisos
 
 
@@ -211,11 +482,12 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--pasta", type=Path, help="pasta da história em output/ (padrão: a mais recente)")
     ap.add_argument("--partes", type=int, nargs="+", help="só estas partes (padrão: todas)")
-    ap.add_argument("--trilha", type=Path, help="mp3 de fundo (padrão: o primeiro de assets/trilha/, se houver)")
+    ap.add_argument("--sem-rostos", action="store_true", help="não chama o Gemini; closes no centro da imagem")
     ap.add_argument("--sobrescrever", action="store_true", help="refaz vídeos que já existem")
-    ap.add_argument("--dry-run", action="store_true", help="mostra as tomadas e não renderiza")
+    ap.add_argument("--dry-run", action="store_true", help="mostra os enquadramentos e não renderiza")
     args = ap.parse_args()
 
+    load_dotenv(RAIZ / ".env")
     pasta = args.pasta.resolve() if args.pasta else ultima_historia()
     if pasta is None or not (pasta / "roteiro.json").exists():
         print("Nenhum roteiro.json encontrado (rode a etapa 1 ou passe --pasta).", file=sys.stderr)
@@ -225,16 +497,21 @@ def main() -> int:
         return 1
     roteiro = json.loads((pasta / "roteiro.json").read_text(encoding="utf-8"))
     tempos = {p["numero"]: p for p in json.loads((pasta / "voz" / "tempos.json").read_text(encoding="utf-8"))["partes"]}
-    trilha = args.trilha or next(iter(sorted((RAIZ / "assets" / "trilha").glob("*.mp3"))), None)
+    trilhas = {k: RAIZ / "assets" / "trilha" / f"{k}.mp3" for k in ler_itens(BIBLE.read_text(encoding="utf-8"), "Trilhas")}
+    trilhas = {k: v for k, v in trilhas.items() if v.exists()}
     partes = [p for p in roteiro["partes"] if not args.partes or p["numero"] in args.partes]
     print(f"História: {roteiro['titulo']}  ({pasta.name})")
 
+    imagens = sorted((pasta / "imagens").glob("parte_*/cena_*.*"))
+    rostos = {} if args.sem_rostos else detectar_rostos(pasta, imagens)
+
     if args.dry_run:
         for p in partes:
-            for t in tomadas(p, tempos[p["numero"]]):
-                img = imagem_da_cena(pasta, p["numero"], t["cena"])
-                print(f"  Parte {p['numero']} cena {t['cena']:02d} {t['bloco']:<11} {t['inicio']:6.2f}-{t['fim']:6.2f}s "
-                      f"{'OK' if img else 'FALTA IMAGEM'}")
+            for q in planejar(tomadas(p, tempos[p["numero"]]),
+                              lambda c, n=p["numero"]: rostos.get(f"parte_{n}/{(imagem_da_cena(pasta, n, c) or Path('?')).name}", [])):
+                tipo = "close" if q["close"] else "aberto"
+                print(f"  Parte {p['numero']} cena {q['cena']:02d} {q['bloco']:<11} {tipo:<6} "
+                      f"{'dissolve' if q['dissolve'] else 'corte   '} {q['inicio']:6.2f}-{q['fim']:6.2f}s")
         return 0
 
     ffmpeg = achar_ffmpeg()
@@ -242,6 +519,7 @@ def main() -> int:
         print("ffmpeg não encontrado. Instale com: winget install Gyan.FFmpeg (ou defina FFMPEG no ambiente).",
               file=sys.stderr)
         return 1
+    garantir_sfx(ffmpeg)
     destino = pasta / "video"
     destino.mkdir(exist_ok=True)
     avisos = []
@@ -250,14 +528,17 @@ def main() -> int:
             print(f"  Parte {p['numero']}: video/parte_{p['numero']}.mp4 já existe (use --sobrescrever)")
             continue
         try:
-            avisos += montar_parte(ffmpeg, pasta, p, tempos[p["numero"]], trilha, destino)
+            avisos += montar_parte(ffmpeg, pasta, p, tempos[p["numero"]], len(roteiro["partes"]),
+                                   rostos, trilhas, destino)
         except RuntimeError as e:
             print(str(e), file=sys.stderr)
             return 1
-        # Texto do post pronto para copiar: legenda + hashtags do roteiro.
+        # Texto do post pronto para copiar: legenda + hashtags do roteiro. No diálogo a pergunta de
+        # engajamento não é falada, então vai na legenda do post.
         hashtags = " ".join(f"#{h.lstrip('#')}" for h in p["hashtags"])
+        pergunta = f"\n\n{p['pergunta_engajamento']}" if roteiro.get("formato") == "dialogo" else ""
         (destino / f"post_parte_{p['numero']}.txt").write_text(
-            f"{p['legenda_post']}\n\n{hashtags}\n", encoding="utf-8")
+            f"{p['legenda_post']}{pergunta}\n\n{hashtags}\n", encoding="utf-8")
     for a in avisos:
         print(f"  AVISO: {a}")
     return 0

@@ -1,2 +1,5 @@
 # Snapshot antigo do código (fica no Drive, em _arquivo/)
 *.zip
+
+# worktrees e configurações locais do Claude Code
+.claude/

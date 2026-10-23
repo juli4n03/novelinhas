@@ -8,6 +8,7 @@ Uso:
     python src/run.py --arquetipo segredo --ate voz              # só o que é grátis
     python src/run.py --arquetipo heranca --cta B                # tudo; pergunta antes de gastar com imagem
     python src/run.py --arquetipo sogra --sim                    # tudo, sem pergunta (gasto autorizado)
+    python src/run.py --arquetipo sogra --formato dialogo --tema frutas --ate voz   # diálogo com frutas 3D
     python src/run.py --pasta output/<data>-<slug> --sim         # continua uma história já começada
 
 Cada etapa é o próprio script (src/gerar_*.py, src/montar_video.py); o orquestrador só passa a pasta
@@ -19,7 +20,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from gerar_roteiro import ARQUETIPOS, CTA, RAIZ, ultima_historia
+from gerar_roteiro import ARQUETIPOS, CTA, FORMATOS, RAIZ, TEMAS, ultima_historia
 
 ETAPAS = ["roteiro", "voz", "imagens", "video"]
 SRC = Path(__file__).resolve().parent
@@ -35,10 +36,11 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--arquetipo", choices=ARQUETIPOS, help="gera um roteiro novo deste arquétipo")
     ap.add_argument("--cta", choices=CTA, default="A")
+    ap.add_argument("--formato", choices=FORMATOS, default="narracao")
+    ap.add_argument("--tema", choices=TEMAS, default="realista")
     ap.add_argument("--pasta", type=Path, help="continua uma história existente (pula o roteiro)")
     ap.add_argument("--ate", choices=ETAPAS, default="video", help="última etapa a rodar")
     ap.add_argument("--sim", action="store_true", help="autoriza o gasto com imagens sem perguntar")
-    ap.add_argument("--trilha", type=Path, help="mp3 de fundo para a montagem")
     args = ap.parse_args()
     if bool(args.arquetipo) == bool(args.pasta):
         ap.error("use --arquetipo (história nova) ou --pasta (continuar uma existente)")
@@ -49,7 +51,8 @@ def main() -> int:
         etapas = [e for e in etapas if e != "roteiro"]
     else:
         antes = ultima_historia()
-        if rodar("gerar_roteiro.py", "--arquetipo", args.arquetipo, "--cta", args.cta) != 0:
+        if rodar("gerar_roteiro.py", "--arquetipo", args.arquetipo, "--cta", args.cta,
+                 "--formato", args.formato, "--tema", args.tema) != 0:
             return 1
         pasta = ultima_historia()
         if pasta is None or pasta == antes:
@@ -61,7 +64,7 @@ def main() -> int:
     passos = {
         "voz": ("gerar_voz.py", alvo),
         "imagens": ("gerar_imagens.py", alvo + (["--sim"] if args.sim else [])),
-        "video": ("montar_video.py", alvo + (["--trilha", str(args.trilha)] if args.trilha else [])),
+        "video": ("montar_video.py", alvo),
     }
     for etapa in etapas:
         script, extra = passos[etapa]

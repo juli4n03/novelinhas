@@ -9,7 +9,8 @@ As listas com `identificador` (fichas e tipos de justiça) também são lidas pe
 - Nome: Histórias que Ninguém Conta
 - Plataformas: TikTok e Facebook (Reels), formato 9:16, 1080x1920
 - Idioma: português do Brasil, coloquial, direto, sem gíria datada
-- Narração: primeira pessoa ("eu"), voz feminina, tom de confidência (como quem conta um segredo para uma amiga)
+- Formato `narracao`: primeira pessoa ("eu"), voz feminina, tom de confidência (como quem conta um segredo para uma amiga)
+- Formato `dialogo`: sem narradora; a história é contada só pelas falas dos personagens, cada um com sua voz (seção "Formato diálogo")
 - Público: mulheres 35+, interior e periferia do Brasil, consumidoras de novela
 
 ## Protagonista (fixa)
@@ -40,6 +41,71 @@ Sempre que um personagem aparece numa imagem, o prompt da imagem começa com a f
   "Brazilian woman, mid 60s, dark skin, gray hair in a bun, plain white blouse under a floral apron, kind eyes"
 
 Nomes: nenhum personagem (protagonista ou não) repete o nome usado em histórias recentes do canal.
+
+## Fichas visuais frutas
+
+Tema `frutas` (em teste): os mesmos papéis, mas cada personagem é uma fruta ou legume humanizado em 3D, estilo
+filme de animação: cabeça da fruta/legume com rosto expressivo sobre corpo humano com roupa do dia a dia.
+A fruta combina com a personalidade do papel. No tema frutas o personagem é chamado pelo nome da fruta
+("Dona Pimenta", "Chuchu", "Seu Milho") e a regra de não repetir nomes não vale: o elenco é fixo, como numa série.
+Mesmas regras de uso das fichas realistas (copiar a ficha exata, no máximo 2 por imagem).
+
+- `protagonista` — Chuchu (a humilde subestimada; vestido azul-claro):
+  "3D animated movie character, anthropomorphic chayote squash head with a smooth pale-green face, big expressive brown eyes, soft eyebrows, tired but determined expression, adult woman body wearing a simple faded light-blue cotton dress"
+- `sogra` — Dona Pimenta (ardida; bordô e broche):
+  "3D animated movie character, anthropomorphic red chili pepper head with a curled green stem like a hair bun, arched eyebrows, pursed lips, elderly woman body wearing a burgundy cardigan with a gold brooch and reading glasses on a chain"
+- `marido` — Batata (molenga):
+  "3D animated movie character, anthropomorphic brown potato head with small sprouts on top, light stubble texture, hesitant worried eyes, stocky man body wearing a plaid button-up work shirt"
+- `irmao` — Abacaxi (espinhoso, ganancioso):
+  "3D animated movie character, anthropomorphic pineapple head with spiky leaves slicked back like hair, thin mustache, smug expression, man body wearing a tight navy polo shirt and a thick gold chain"
+- `cunhada` — Berinjela (vaidosa, debochada):
+  "3D animated movie character, anthropomorphic glossy purple eggplant head with heavy makeup and long eyelashes, large gold hoop earrings, mocking smile, woman body wearing a leopard-print top"
+- `outra` — Morango (a golpista):
+  "3D animated movie character, anthropomorphic strawberry head with seed freckles and a leafy green top like hair, red lipstick, defiant look, young woman body wearing a fitted red dress"
+- `patriarca` — Seu Milho (o pai falecido; só em porta-retrato ou lembrança):
+  "3D animated movie character, anthropomorphic old corn cob head with pale husk leaves like white hair and a white mustache, gentle smile, straw hat, elderly man body wearing a simple button shirt, in an old framed photograph"
+- `aliada` — Dona Abóbora (a vizinha acolhedora):
+  "3D animated movie character, anthropomorphic round orange pumpkin head with a gray hair bun on top, kind eyes, elderly woman body wearing a plain white blouse under a floral apron"
+
+## Vozes
+
+Formato `dialogo`: voz fixa de cada papel no Gemini TTS (lista de vozes da API). `figurante` é a voz de
+autoridades e personagens sem ficha.
+
+- `protagonista` — Protagonista:
+  "Sulafat"
+- `sogra` — Sogra:
+  "Gacrux"
+- `marido` — Marido:
+  "Umbriel"
+- `irmao` — Irmão:
+  "Algenib"
+- `cunhada` — Cunhada:
+  "Laomedeia"
+- `outra` — A outra:
+  "Despina"
+- `patriarca` — Patriarca:
+  "Schedar"
+- `aliada` — Aliada:
+  "Vindemiatrix"
+- `figurante` — Figurante:
+  "Charon"
+
+## Formato diálogo
+
+Vale quando o formato é `dialogo` e substitui, nesse formato, as regras de narração em primeira pessoa e de CTA falado.
+
+- Sem narradora. Cada cena é UMA fala de um personagem, com uma imagem (ou o reuso da imagem de uma fala anterior,
+  para o vai e volta de plano e contraplano). Troca de fala = troca de imagem: é o que dá o ritmo de 2 a 4 segundos.
+- 16 a 22 falas por parte, cada fala com 4 a 12 palavras (110 a 150 palavras por parte). A voz com emoção
+  fala devagar (~1,5 palavra/s medido): 130 palavras dão ~75s. Falas curtas, coloquiais, com interrupções e reações.
+- A primeira fala de cada parte é o hook: a frase mais chocante, no meio do conflito ("Você vendeu a casa do meu pai?!").
+- Cada fala tem a emoção de entrega em inglês curto ("mocking, condescending", "crying, voice breaking", "whispering urgently").
+  O texto pode ter, em inglês e com moderação, `<sigh>`, `<gasp>`, `<laugh>`, `<short pause>`.
+- Passagem de tempo: em vez de narrar, uma cartela antes da fala ("3 SEMANAS DEPOIS", "NAQUELA NOITE").
+- O espectador entende tudo pelas falas: quem é quem, o que está em jogo e a virada. Nada de personagem explicando o óbvio.
+- Partes 1 e 2 terminam na fala do pior momento; o CTA não é falado, vai na cartela final ("CONTINUA... PARTE 2 NO PERFIL").
+- Parte 3 termina na vitória da protagonista ou no choque do antagonista; nada de moral da história.
 
 ## Os 3 arquétipos
 
@@ -112,6 +178,19 @@ O prompt de imagem inclui o enquadramento do bloco da cena (em inglês, como aba
 | Virada (prova, objeto) | "extreme close-up insert shot of the object" | zoom-in lento no objeto |
 | Cliffhanger | "tight close-up on the face reaction" | zoom-in curto e para |
 | Desfecho (Parte 3) | "wide shot, golden hour light, protagonist standing tall" | zoom-out lento |
+
+## Trilhas
+
+Trilha instrumental baixa o tempo todo, sempre abaixo das vozes. O clima muda com o bloco da cena
+(contexto e escalada → `tristeza`; virada e cliffhanger → `tensao`; desfecho → `redencao`), com
+transição suave. Geradas uma vez com Lyria (`src/gerar_trilhas.py`) e reaproveitadas em todas as histórias.
+
+- `tristeza` — Tristeza (contexto, escalada):
+  "Instrumental only, no vocals. Slow melancholic Brazilian telenovela underscore, solo piano with soft string pad, 70 BPM, A minor, intimate and sad, no drums, steady dynamics so it can sit under dialogue, about 2 minutes."
+- `tensao` — Tensão (virada, cliffhanger):
+  "Instrumental only, no vocals. Suspenseful cinematic underscore for a family drama, pulsing low strings ostinato, subtle ticking percussion, dark piano notes, 90 BPM, D minor, tension building slowly, no big climax, steady dynamics so it can sit under dialogue, about 2 minutes."
+- `redencao` — Redenção (desfecho):
+  "Instrumental only, no vocals. Warm hopeful orchestral resolution, gentle piano melody with rising strings and light acoustic guitar, 85 BPM, C major, emotional triumph and relief, steady dynamics so it can sit under dialogue, about 2 minutes."
 
 ## O que NUNCA fazer
 

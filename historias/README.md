@@ -6,9 +6,10 @@ Pipeline em Python que transforma um arquétipo em vídeos prontos para postar.
 bible.md             -> regras do canal (lido pelo gerador de roteiro)
 src/gerar_roteiro.py -> etapa 1: roteiro em 3 partes (Gemini, structured output)
 src/gerar_imagens.py -> etapa 2: uma imagem por cena + hook, rosto fixo por referência (PAGO)
-src/gerar_voz.py     -> etapa 3: narração pt-BR (edge-tts, grátis, sem chave)
-src/montar_video.py  -> etapa 4: Ken Burns + legendas + trilha (ffmpeg)
+src/gerar_voz.py     -> etapa 3: voz pt-BR (narração: edge-tts; diálogo: Gemini TTS por personagem; grátis)
+src/montar_video.py  -> etapa 4: enquadramentos, cortes, trilha, efeitos, legendas e cartela (ffmpeg)
 src/run.py           -> etapa 5: roda tudo em sequência (roteiro -> voz -> imagens -> vídeo)
+src/gerar_trilhas.py -> uma vez: biblioteca de trilhas por clima com Lyria (PAGO, ~US$ 0,08 cada)
 output/<data>-<slug>/ -> tudo que a esteira produz para uma história
 ```
 
@@ -79,22 +80,45 @@ python src/gerar_imagens.py                           # completa o resto (nunca 
 - As histórias anteriores (exceto dry-runs) entram no prompt para o modelo não repetir premissa e nomes.
 - Nunca sobrescreve: mesmo título no mesmo dia vira `<data>-<slug>-2`.
 
+## Formatos e temas
+
+| | Opção | O que muda |
+|---|---|---|
+| `--formato narracao` (padrão) | 1ª pessoa, uma narradora (edge-tts) | CTA falado; ~9 imagens por parte |
+| `--formato dialogo` | só falas, uma voz por personagem (Gemini TTS, free tier) | uma fala por cena; CTA vira cartela; plano e contraplano com reuso de imagem (~9-12 imagens por parte) |
+| `--tema realista` (padrão) | fichas "Fichas visuais" da bíblia, refs em `assets/personagens/` | |
+| `--tema frutas` | fichas "Fichas visuais frutas" (Chuchu, Dona Pimenta...), refs em `assets/personagens/frutas/` | elenco fixo, nomes de fruta |
+
+```powershell
+python src/run.py --arquetipo sogra --formato dialogo --tema frutas --ate voz   # grátis: roteiro + vozes
+python src/gerar_imagens.py --referencias --tema frutas                         # uma vez (~US$ 0,27)
+python src/run.py --pasta output/<data>-<slug> --sim                             # imagens + vídeo
+```
+
+`formato` e `tema` ficam gravados no `roteiro.json`; as etapas seguintes leem de lá. Vozes por papel:
+seção "Vozes" da bíblia. O Gemini TTS fala devagar com emoção (~1,5 palavra/s): por isso o diálogo
+tem 110–150 palavras por parte.
+
 ## Etapa 4 — montagem (ffmpeg)
 
 Precisa do ffmpeg (`winget install Gyan.FFmpeg`); o script acha sozinho na pasta do winget.
 
 ```powershell
-python src/montar_video.py --dry-run                 # mostra as tomadas (imagem, bloco, início/fim)
+python src/montar_video.py --dry-run                 # mostra os enquadramentos (aberto/close, corte/flash)
 python src/montar_video.py                           # monta as 3 partes da história mais recente
 python src/montar_video.py --partes 1 --sobrescrever # refaz só a Parte 1
-python src/montar_video.py --trilha assets/trilha/x.mp3
+python src/montar_video.py --sem-rostos              # não chama o Gemini (close no centro)
 ```
 
-- Cada imagem fica na tela exatamente enquanto seus trechos são narrados (de `voz/tempos.json`).
-- Movimento pelo `bloco` da cena (tabela de câmera da bíblia); no cliffhanger/CTA entra um punch-in
-  na mesma imagem para a tomada final não ficar parada.
-- Legendas de até 4 palavras, sincronizadas por palavra; o `.ass` fica em `video/` para correção à mão.
-- Sem trilha por padrão. Ponha um `.mp3` livre de direitos em `assets/trilha/` ou use `--trilha`.
+- Ritmo: troca de enquadramento a cada ~3s (plano aberto / close no rosto). Os rostos são localizados
+  pelo Gemini (grátis) e guardados em `imagens/rostos.json`.
+- Corte seco quando muda a imagem; flash branco curto quando muda o bloco da história.
+- Movimento pelo `bloco` da cena (tabela de câmera da bíblia).
+- Som: trilha por clima (`assets/trilha/`, troca conforme o bloco, abaixa sob a voz), whoosh na mudança
+  de bloco e impacto na virada e no final (`assets/sfx/`, sintetizados), tudo normalizado em -14 LUFS.
+- Legendas de até 3 palavras em Arial Black, sincronizadas por palavra; o `.ass` fica em `video/`.
+- Cartela final: último quadro congelado em preto e branco + "CONTINUA... PARTE N NO PERFIL" (ou "FIM").
+  Partes curtas ganham tempo na última imagem para passar de 61s (mínimo para monetizar).
 - Saída: `video/parte_N.mp4` (1080x1920, 30 fps) e `video/post_parte_N.txt` (legenda + hashtags do post).
 
 ## Etapa 5 — tudo de uma vez
@@ -112,6 +136,6 @@ python src/run.py --pasta output/<data>-<slug> --sim # continua uma história, g
 - [ ] `roteiro.json` → `avisos` vazio (ou cada aviso conferido e aceito).
 - [ ] Ativar o rótulo de **conteúdo gerado por IA** no TikTok e no Facebook ao publicar.
 - [ ] Legenda e hashtags: copiar de `video/post_parte_N.txt`.
-- [ ] Música: só livre de direitos, ou adicionar um som da biblioteca do próprio app, com volume baixo.
+- [ ] Música: a trilha já vem no vídeo (Lyria, gerada para o canal). Não somar som do app por cima.
 - [ ] Parte 1 e Parte 2 no mesmo dia; Parte 3 no dia seguinte.
 - [ ] Fixar um comentário com a pergunta de engajamento; anotar qual CTA (A/B) foi usado.
