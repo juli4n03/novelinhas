@@ -6,11 +6,13 @@ Pipeline em Python que transforma um arquétipo em vídeos prontos para postar.
 bible.md             -> regras do canal (lido pelo gerador de roteiro)
 src/gerar_roteiro.py -> etapa 1: roteiro em 3 partes (Gemini, structured output)
 src/gerar_imagens.py -> etapa 2: uma imagem por cena + hook, rosto fixo por referência (PAGO)
+src/animar_cenas.py  -> etapa 2b (opcional): clipes image-to-video nas cenas escolhidas (PAGO, ~US$ 1 por clipe)
 src/gerar_voz.py     -> etapa 3: voz pt-BR (narração: edge-tts; diálogo: Gemini TTS por personagem; grátis)
 src/montar_video.py  -> etapa 4: enquadramentos, cortes, trilha, efeitos, legendas e cartela (ffmpeg)
-src/run.py           -> etapa 5: roda tudo em sequência (roteiro -> voz -> imagens -> vídeo)
+src/run.py           -> etapa 5: roda tudo em sequência (roteiro -> voz -> imagens -> [animar] -> vídeo)
 src/gerar_trilhas.py -> uma vez: biblioteca de trilhas por clima com Lyria (PAGO, ~US$ 0,08 cada)
 output/<data>-<slug>/ -> tudo que a esteira produz para uma história
+docs/                -> histórico (historico.md), movimento nas cenas e alternativas de vídeo
 ```
 
 ## Setup (uma vez)
@@ -26,7 +28,9 @@ pip install -r requirements.txt
 cp .env.example .env                       # e preencha as chaves (ver abaixo)
 ```
 
-A legenda usa a fonte Arial Black, que já vem no macOS. As histórias geradas (`output/`) não vão para o git:
+Sem Homebrew (ou sem senha de administrador): baixe o build estático arm64 assinado de `ffmpeg` e `ffprobe`
+em https://ffmpeg.martin-riedl.de e coloque os dois em `~/.local/bin` (precisa estar no `PATH`); a esteira
+exige ffmpeg 7 ou mais novo e o `ffprobe` na mesma pasta. A legenda usa a fonte Arial Black, que já vem no macOS. As histórias geradas (`output/`) não vão para o git:
 estão no Google Drive em `Meu Drive/Projetos/Novelinhas/historias/` (no Mac, dentro de
 `~/Library/CloudStorage/GoogleDrive-<sua conta>/`). Para continuar uma história, copie a pasta dela
 para `historias/output/`.
@@ -48,6 +52,9 @@ winget install Gyan.FFmpeg
 - `GEMINI_API_KEY`: chave de um projeto **sem** faturamento (texto, voz do diálogo e checagens ficam grátis).
 - `GEMINI_API_KEY_IMAGEM`: chave do projeto **com** faturamento (imagens e trilhas, pagos).
 - Crie/copie as duas em https://aistudio.google.com/api-keys.
+- Limite medido do Gemini TTS (voz do diálogo): **100 chamadas por dia**, zera à meia-noite do Pacífico (\~4–5 h
+  em Brasília). Uma história de diálogo gasta \~54 falas + refações. Se acabar, `gerar_voz.py` avisa quanto falta
+  e as falas prontas ficam em `voz/falas/`; rode de novo com `--sobrescrever` para continuar.
 
 ## Rodar
 

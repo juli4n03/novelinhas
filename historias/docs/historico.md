@@ -1,0 +1,66 @@
+# Histórico da esteira
+
+O que mudou, por quê e quanto custou. Mais novo primeiro. Datas em horário de Brasília.
+Decisões vigentes e armadilhas ficam no `CLAUDE.md`; comandos no `README.md`.
+
+## 2026-10-24 — Mac, 3D, cota do TTS e cenas animadas
+
+### Código (PRs mesclados na `main`)
+
+| PR | O que fez | Por quê |
+| --- | --- | --- |
+| #2 | Estilo visual passa a ser **animação 3D estilizada**; sufixos de render (`cena`, `referencia`, `cena_frutas`, `referencia_frutas`) saem do código para a seção "Estilo de render" da bíblia; `roteiro.json` grava `estilo_render`; `estilo.txt` nas referências | Decisão do dono (canais de referência são 3D). O `estilo-3d.patch` original tinha sido escrito sobre o commit inicial e foi portado à mão |
+| #3 | Timeout no cliente do Gemini TTS; mensagem de ffmpeg com `brew` no Mac; `voz/` só é criada depois de checar o ffmpeg | A voz do diálogo parecia travada (a causa real veio no #5) |
+| #4 | Prompt da narração passa a usar as fichas e os nomes do tema | Narração + tema frutas saía com fichas humanas e nomes humanos (32 avisos) |
+| #5 | Interactions API: SDK só refaz 500/503 (`HTTP_INTERACTIONS`); `codigo_http()` e `cota_diaria_esgotada()`; `gerar_voz` avisa cota diária | "Trava na fala 7": era a cota de **100 chamadas/dia** do `gemini-3.8-flash-tts`, e o SDK dormia o `Retry-After` (3 h) em silêncio |
+| #6 | Etapa `animar_cenas.py` (image-to-video, `gemini-omni-1.1-flash`), seção "Movimento por bloco" na bíblia, montagem usa `clipes/`, `run.py --animar` | Caminho A do doc `movimento-nas-cenas.md`: personagens se mexendo como nas referências |
+
+### Ambiente no Mac (M3, 16 GB)
+
+- `historias/.venv` criado (Python 3.12).
+- ffmpeg 9.0.2 + ffprobe estáticos em `~/.local/bin` (build assinado de ffmpeg.martin-riedl.de), sem Homebrew/sudo.
+- `.env` criado pelo dono (o `.env.example` tinha sido renomeado; foi restaurado do git).
+- Os 7 `roteiro.json` do Drive foram copiados para `output/`, para a checagem de similaridade ver o histórico todo.
+
+### Histórias
+
+| História | Formato / tema | Estado |
+| --- | --- | --- |
+| `2026-10-24-o-golpe-da-fazenda-do-meu-pai` | narração / frutas 3D | Pronta. `video/` (zoom) e `video_animado/` (8 cenas animadas). 3 imagens refeitas: logos Ford e Marshall, rosto humano no lugar da Chuchu. Aprovada pelo dono na versão animada |
+| `2026-10-24-o-golpe-da-falsa-gravidez` | diálogo / frutas 3D | Roteiro e 34 imagens prontos (2 refeitas: certificado em inglês, plaquinha "Batata"); voz parada na fala 7 pela cota diária do TTS; só no Mac |
+| `2026-10-24-o-golpe-na-colheita-do-pai` | narração / frutas | Descartada antes das imagens (fichas humanas, bug do #4) |
+
+### Drive
+
+- `Novelinhas/validacao/`: cópias dos vídeos prontos para assistir e aprovar, com `LEIAME.md` (checklist e coluna
+  "Aprovado?"). Inclui a fazenda parada e a `-ANIMADO`.
+- `historias/2026-10-24-o-golpe-da-fazenda-do-meu-pai/` com `clipes/` e `video_animado/`.
+
+### Gasto do dia (pelos relatórios das etapas)
+
+| Item | US$ |
+| --- | --- |
+| Imagens da fazenda (27 + 3 refeitas) | 1,01 |
+| Imagens da falsa gravidez (34 + 2 refeitas) | 1,21 |
+| Clipes da fazenda (10 gerados, 2 descartados) | 10,19 |
+| **Total** | **12,41** |
+
+Roteiros, vozes (edge-tts e Gemini TTS) e localização de rostos usaram free tier.
+
+### Aprendido (medido)
+
+- Veo saiu da Gemini API em 2026-10-22; o Omni gera sempre \~10 s, com áudio, \~US$ 1,02 por clipe 720p.
+- Image-to-video inventa pessoas em close de objeto e humaniza cabeça de fruta → só animar cenas com personagem e
+  usar a regra `frutas`.
+- Gemini TTS: 100 chamadas/dia → no máximo 1 história de diálogo por dia.
+- Modelo de imagem põe logos reais em carros e aparelhos e texto em documentos; quadro final em close apertado pode
+  trocar a cara de fruta por rosto humano.
+
+## 2026-10-23 — primeira versão completa (Windows)
+
+- Esteira inicial: roteiro, imagens, voz, montagem e orquestrador (commit `73473b0`).
+- PR #1: acabamento da montagem (enquadramentos \~3 s, closes, cortes/flash, trilhas Lyria por clima com ducking,
+  efeitos, -14 LUFS, cartela final), formato diálogo com Gemini TTS e tema frutas 3D, checagem de troca de voz,
+  regras contra texto em imagem.
+- Histórias: joias no almoço, pasta preta, falsa venda (narração/realista) e falsa dívida da mercearia
+  (diálogo/frutas, teste), todas no Drive.
