@@ -1,7 +1,7 @@
 # Bíblia do canal — Histórias que Ninguém Conta
 
 Este arquivo é lido pelo gerador de roteiros como contexto fixo. Tudo que mudar aqui muda o que a IA escreve.
-As listas com `identificador` (fichas e tipos de justiça) também são lidas pelo código: mantenha o formato
+As listas com `identificador` (fichas, tipos de justiça, estilo de render, trilhas) também são lidas pelo código: mantenha o formato
 `- \`id\` — Nome (...):` e o prompt entre aspas na linha de baixo.
 
 ## Identidade
@@ -17,9 +17,24 @@ As listas com `identificador` (fichas e tipos de justiça) também são lidas pe
 
 Mulher de 35 a 45 anos, do interior, trabalhadora, subestimada pela família. Cabelo castanho preso, pele morena, expressão cansada mas firme. O nome muda a cada história; o rosto é sempre o mesmo. A ficha visual dela é a `protagonista`, abaixo.
 
+## Estilo de render (fixo)
+
+O canal é **animação 3D estilizada** (cara de filme de animação: personagens expressivos, proporções levemente caricatas, iluminação suave e volumétrica, texturas detalhadas). Nunca fotorrealista. Os sufixos abaixo são lidos pelo código: o de `cena` fecha todo prompt de imagem de cena (hook e cenas); o de `referencia` fecha o prompt das imagens de referência dos personagens. O tema `frutas` usa `cena_frutas` e `referencia_frutas`. Mudou um sufixo de referência? Apague as referências daquele tema (`assets/personagens/*` ou `assets/personagens/frutas/*`) e gere de novo, senão as cenas novas puxam o rosto antigo.
+
+- `cena` — Sufixo de toda imagem de cena (tema realista, elenco humano):
+  "vertical 9:16, 3D animated film still, stylized expressive characters in the style of a modern animated feature film, soft volumetric lighting, warm color grade, detailed textures, shallow depth of field, no text, no logos, no signs or banners"
+- `referencia` — Sufixo das imagens de referência dos personagens (tema realista, elenco humano):
+  "character reference portrait, waist-up, facing the camera, neutral pose, plain light gray background, soft even studio light, 3D animated film style, stylized expressive character in the style of a modern animated feature film, detailed textures, no text, no logos"
+- `cena_frutas` — Sufixo de toda imagem de cena (tema frutas):
+  "vertical 9:16, still from a high-quality 3D animated feature film, warm cinematic lighting, no text, no logos, no signs or banners"
+- `referencia_frutas` — Sufixo das imagens de referência dos personagens (tema frutas):
+  "character reference sheet portrait, waist-up, facing the camera, plain light gray background, soft even studio light, high-quality 3D animated feature film render, no text, no logos"
+
+Motivos da escolha (2026-10-23): personagem 3D estilizado fica mais consistente entre cenas do que rosto fotorrealista, é inequivocamente sintético (menos risco com a política de "parece pessoa real") e é o visual dos canais de referência do nicho. O id do tema continua `realista` (elenco humano) para não quebrar roteiros antigos.
+
 ## Fichas visuais (personagens fixos)
 
-Mesma lógica da protagonista: o nome de cada personagem muda a cada história, o rosto é sempre o mesmo. Cada um tem uma assinatura de cor/acessório para ser reconhecido em 1 segundo.
+Mesma lógica da protagonista: o nome de cada personagem muda a cada história, o rosto é sempre o mesmo. Cada um tem uma assinatura de cor/acessório para ser reconhecido em 1 segundo. As fichas descrevem a pessoa; o estilo 3D vem do sufixo de render, nunca da ficha.
 
 Sempre que um personagem aparece numa imagem, o prompt da imagem começa com a ficha dele, copiada exatamente. No máximo 2 personagens com ficha na mesma imagem. Figurantes de autoridade (advogado, tabelião, delegado, médico) não têm ficha: descreva só pela roupa da função ("lawyer in a gray suit") e nunca em close no rosto.
 
@@ -161,10 +176,10 @@ O desfecho da Parte 3 termina numa imagem concreta da vida nova da protagonista,
 
 ## Identidade visual
 
-- Realista cinematográfico, luz quente, cenários brasileiros: cozinha de casa de interior, varanda, igreja, cartório, hospital, quintal com varal.
+- Animação 3D estilizada (ver "Estilo de render"), luz quente, cenários brasileiros: cozinha de casa de interior, varanda, igreja, cartório, hospital, quintal com varal. Os cenários também são 3D: nada de foto de fundo.
 - Uma imagem por cena; 6 a 9 cenas por parte, mais a imagem do hook.
 - Legendas grandes, sincronizadas, centralizadas.
-- Nunca mostrar logotipos, marcas ou rostos de pessoas reais.
+- Nunca mostrar logotipos, marcas, rostos de pessoas reais nem personagens de estúdios de animação existentes (o estilo é "de animação", os personagens são nossos).
 
 ## Direção de câmera por bloco
 
