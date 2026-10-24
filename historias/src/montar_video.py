@@ -136,8 +136,8 @@ def imagem_da_cena(pasta: Path, parte: int, cena: int) -> Path | None:
     return next(iter(sorted((pasta / "imagens" / f"parte_{parte}").glob(f"cena_{cena:02d}.*"))), None)
 
 
-def clipe_da_cena(pasta: Path, parte: int, cena: int) -> Path | None:
-    clipe = pasta / "clipes" / f"parte_{parte}" / f"cena_{cena:02d}.mp4"
+def clipe_da_cena(pasta: Path, parte: int, cena: int, pasta_clipes: str = "clipes") -> Path | None:
+    clipe = pasta / pasta_clipes / f"parte_{parte}" / f"cena_{cena:02d}.mp4"
     return clipe if clipe.exists() else None
 
 
@@ -402,7 +402,7 @@ def garantir_sfx(ffmpeg: str) -> None:
 # ---------------------------------------------------------------- montagem
 
 def montar_parte(ffmpeg: str, pasta: Path, roteiro_parte: dict, tempos_parte: dict, total_partes: int,
-                 rostos: dict, trilhas: dict[str, Path], destino: Path) -> list[str]:
+                 rostos: dict, trilhas: dict[str, Path], destino: Path, pasta_clipes: str = "clipes") -> list[str]:
     n = roteiro_parte["numero"]
     avisos = []
     lista = tomadas(roteiro_parte, tempos_parte)
@@ -417,7 +417,7 @@ def montar_parte(ffmpeg: str, pasta: Path, roteiro_parte: dict, tempos_parte: di
         if img is None:
             raise RuntimeError(f"Parte {n}: falta imagens/parte_{n}/cena_{cena:02d} (rode a etapa 2)")
     chave = lambda cena: imgs[cena].relative_to(pasta / "imagens").as_posix()
-    animadas = {cena: c for cena in imgs if (c := clipe_da_cena(pasta, n, cena))}
+    animadas = {cena: c for cena in imgs if (c := clipe_da_cena(pasta, n, cena, pasta_clipes))}
     planos = planejar(lista, lambda cena: rostos.get(chave(cena), []), lambda cena: cena in animadas)
     dims = {cena: dimensoes(ffmpeg, img) for cena, img in imgs.items()}
     dur_clipe = {cena: duracao_midia(ffmpeg, c) for cena, c in animadas.items()}
@@ -524,7 +524,7 @@ def montar_parte(ffmpeg: str, pasta: Path, roteiro_parte: dict, tempos_parte: di
                 "-c:a", "aac", "-b:a", "192k", "-t", f"{duracao:.3f}", "-movflags", "+faststart", str(saida.resolve())]
         rodar(cmd, cwd=tmp)
     print(f"  Parte {n}: {len(planos)} enquadramentos ({len(lista)} imagens, {len(animadas)} animadas), "
-          f"{duracao:.1f}s -> {pasta.name}/video/{saida.name}")
+          f"{duracao:.1f}s -> {pasta.name}/{destino.name}/{saida.name}")
     return avisos
 
 
@@ -534,6 +534,8 @@ def main() -> int:
     ap.add_argument("--partes", type=int, nargs="+", help="só estas partes (padrão: todas)")
     ap.add_argument("--sem-rostos", action="store_true", help="não chama o Gemini; closes no centro da imagem")
     ap.add_argument("--sobrescrever", action="store_true", help="refaz vídeos que já existem")
+    ap.add_argument("--clipes", default="clipes", help="pasta dos clipes das cenas animadas (padrão: clipes)")
+    ap.add_argument("--saida", default="video", help="pasta do vídeo final (padrão: video)")
     ap.add_argument("--dry-run", action="store_true", help="mostra os enquadramentos e não renderiza")
     args = ap.parse_args()
 
@@ -559,8 +561,8 @@ def main() -> int:
         for p in partes:
             for q in planejar(tomadas(p, tempos[p["numero"]]),
                               lambda c, n=p["numero"]: rostos.get(f"parte_{n}/{(imagem_da_cena(pasta, n, c) or Path('?')).name}", []),
-                              lambda c, n=p["numero"]: clipe_da_cena(pasta, n, c) is not None):
-                tipo = "clipe" if clipe_da_cena(pasta, p["numero"], q["cena"]) else "close" if q["close"] else "aberto"
+                              lambda c, n=p["numero"]: clipe_da_cena(pasta, n, c, args.clipes) is not None):
+                tipo = "clipe" if clipe_da_cena(pasta, p["numero"], q["cena"], args.clipes) else "close" if q["close"] else "aberto"
                 print(f"  Parte {p['numero']} cena {q['cena']:02d} {q['bloco']:<11} {tipo:<6} "
                       f"{'dissolve' if q['dissolve'] else 'corte   '} {q['inicio']:6.2f}-{q['fim']:6.2f}s")
         return 0
@@ -570,16 +572,16 @@ def main() -> int:
         print(INSTALAR_FFMPEG, file=sys.stderr)
         return 1
     garantir_sfx(ffmpeg)
-    destino = pasta / "video"
+    destino = pasta / args.saida
     destino.mkdir(exist_ok=True)
     avisos = []
     for p in partes:
         if (destino / f"parte_{p['numero']}.mp4").exists() and not args.sobrescrever:
-            print(f"  Parte {p['numero']}: video/parte_{p['numero']}.mp4 já existe (use --sobrescrever)")
+            print(f"  Parte {p['numero']}: {args.saida}/parte_{p['numero']}.mp4 já existe (use --sobrescrever)")
             continue
         try:
             avisos += montar_parte(ffmpeg, pasta, p, tempos[p["numero"]], len(roteiro["partes"]),
-                                   rostos, trilhas, destino)
+                                   rostos, trilhas, destino, args.clipes)
         except RuntimeError as e:
             print(str(e), file=sys.stderr)
             return 1

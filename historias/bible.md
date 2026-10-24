@@ -201,6 +201,10 @@ boca. O prompt do clipe é a descrição da cena (o `prompt_imagem`) mais a dire
   "Relief and dignity: the protagonist stands tall, a calm proud smile, gentle golden-hour breeze, peaceful motion."
 - `frutas` — Regra extra do tema frutas (vai em todo clipe do tema):
   "Every character's head IS the fruit or vegetable from the image, with the same fruit texture and shape in every frame; never turn it into a human face; no human beings appear."
+- `negativo` — Prompt negativo (modelos que aceitam, como o Wan):
+  "text, subtitles, logo, watermark, brand, camera cut, scene change, new character, extra limbs, deformed face, flicker, blurry, low quality, talking, lip sync"
+- `negativo_frutas` — Prompt negativo extra do tema frutas:
+  "human face, human head, human skin on the head, real person, photorealistic person"
 
 Só cenas com personagem são animadas: no close de um objeto (documento, gravador) o modelo inventa uma pessoa
 segurando o objeto, com rosto humano (medido em 2026-10-24).

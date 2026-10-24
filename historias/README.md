@@ -119,6 +119,29 @@ python src/run.py --pasta output/<data>-<slug> --animar hibrido --sim       # de
 - A montagem toca o clipe sem o som dele, a partir do ponto em que a cena começa; se a cena durar mais que o
   clipe, segura o último quadro sob um zoom lento. Remonte com `montar_video.py --sobrescrever`.
 
+### Alternativa barata: Wan i2v-flash (Alibaba Model Studio)
+
+`wan2.6-i2v-flash` faz o mesmo por US$ 0,025/s (720p, mudo) e aceita duração de 2 a 15 s: cada clipe sai do
+tamanho da cena na tela (lido de `voz/tempos.json`). O híbrido da fazenda dá \~73 s ≈ US$ 1,83 (Omni: \~US$ 8).
+Conta nova em Singapura tem 50 s grátis por 90 dias.
+
+1. Crie a conta em https://www.alibabacloud.com (internacional), abra o **Model Studio** na região **Singapura**,
+   ative o serviço e crie uma **API key**.
+2. No `.env`: `DASHSCOPE_API_KEY=<chave>`. Se o console mostrar um **Workspace ID**, coloque também
+   `DASHSCOPE_WORKSPACE=<id>` (endereço `https://<id>.ap-southeast-1.maas.aliyuncs.com`); sem ele a esteira usa
+   `https://dashscope-intl.aliyuncs.com`. `DASHSCOPE_BASE_URL` força outro endereço.
+3. Gere em outra pasta e monte em outra pasta, para comparar com o Omni sem apagar nada:
+
+```bash
+python src/animar_cenas.py --pasta output/<data>-<slug> --modelo wan2.6-i2v-flash --saida clipes_wan --dry-run
+python src/animar_cenas.py --pasta output/<data>-<slug> --modelo wan2.6-i2v-flash --saida clipes_wan
+python src/montar_video.py --pasta output/<data>-<slug> --clipes clipes_wan --saida video_wan
+```
+
+- A chamada é assíncrona: cria a tarefa, consulta a cada 15 s e baixa o MP4 (o link vale 24 h).
+- O Wan aceita prompt negativo: itens `negativo` e `negativo_frutas` da seção "Movimento por bloco" da bíblia.
+- `VIDEO_MODEL=wan2.6-i2v-flash` no `.env` troca o padrão de vez (inclusive no `run.py --animar`).
+
 ## O que a etapa 3 entrega
 
 - `voz/parte_N.mp3`: narração completa da parte (MP3 24 kHz, 48 kbps).

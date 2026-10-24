@@ -77,7 +77,7 @@ Postagem nas plataformas é **manual** por decisão do dono (TikTok exige audito
 
 ## Próximos passos (em ordem)
 
-1. Testar o **Wan i2v-flash** (Alibaba Model Studio, \~US$ 0,015–0,025/s) como alternativa barata ao Omni na fazenda (hook, virada e cena final), comparar lado a lado e, se servir, tornar o modelo configurável em `animar_cenas.py`. Pedido do dono em 2026-10-24.
+1. Testar o **Wan i2v-flash** na fazenda e comparar com o Omni: o código já suporta (`--modelo wan2.6-i2v-flash --saida clipes_wan`; `montar_video.py --clipes clipes_wan --saida video_wan`; README, "Alternativa barata"). Falta o dono criar a conta Alibaba Model Studio (Singapura) e pôr `DASHSCOPE_API_KEY` (e `DASHSCOPE_WORKSPACE`, se houver) no `.env`. Estimado: 73 s ≈ US$ 1,83, com 50 s grátis na conta nova.
 2. Terminar a voz de `2026-10-24-o-golpe-da-falsa-gravidez` (cota do TTS zerada; as 34 imagens e as falas 1–6 estão prontas) e decidir se ela também ganha animação.
 3. Migrar o elenco humano para 3D: apagar `assets/personagens/*.jpg` (não a subpasta `frutas/`), rodar `--referencias` (~US$ 0,27, pede confirmação), revisar os 8 retratos (assinaturas de cor preservadas? rostos distintos? nada parecido com personagem de estúdio?), gerar 1 história nova e assistir no celular. Comandos na seção de imagens do `README.md`.
 4. Dono assiste às histórias em `validacao/` e decide o formato principal do canal. A fazenda animada (narração, frutas 3D, híbrido) foi aprovada em 2026-10-24.
