@@ -91,6 +91,27 @@ python src/gerar_imagens.py                           # completa o resto (nunca 
 - Saída: `imagens/parte_N/cena_00.png` (hook), `cena_01.png`... e `imagens/imagens.json`.
 - Roteiros anteriores às fichas (Testamento, Laudo) funcionam, mas só a protagonista ganha rosto fixo.
 
+## Etapa 2b — animar cenas (opcional, custa dinheiro)
+
+Image-to-video com `gemini-omni-1.1-flash` (mesma chave das imagens): a imagem da cena vira o primeiro quadro de
+um clipe de ~10 s em que os personagens se mexem. ~US$ 1,02 por clipe (720p, 9:16); o modo híbrido anima hook,
+1ª virada com personagem e a cena final de cada parte (~8–9 clipes, ~US$ 9 por história).
+
+```bash
+python src/animar_cenas.py --pasta output/<data>-<slug> --dry-run   # plano, prompts e custo
+python src/animar_cenas.py --pasta output/<data>-<slug>             # gera (pede confirmação)
+python src/animar_cenas.py --pasta output/<data>-<slug> --cenas 3:0 --sim   # refaz/gera só uma cena
+python src/run.py --pasta output/<data>-<slug> --animar hibrido --sim       # dentro da esteira
+```
+
+- Prompt = `prompt_imagem` da cena + direção do bloco (seção "Movimento por bloco" da bíblia) + regra do tema
+  (`frutas`: a cabeça é a fruta, sem humanos). Só cenas com personagem: close de objeto vira gente inventada.
+- Saída: `clipes/parte_N/cena_XX.mp4` e `clipes/clipes.json` (prompt e custo real de cada clipe). Nunca refaz.
+- Revise cada clipe (folha de quadros). Clipe ruim: apague o `.mp4` (a cena volta ao Ken Burns) e marque
+  `descartado` no `clipes.json`; para tentar de novo, rode `--cenas PARTE:CENA`.
+- A montagem toca o clipe sem o som dele, a partir do ponto em que a cena começa; se a cena durar mais que o
+  clipe, segura o último quadro sob um zoom lento. Remonte com `montar_video.py --sobrescrever`.
+
 ## O que a etapa 3 entrega
 
 - `voz/parte_N.mp3`: narração completa da parte (MP3 24 kHz, 48 kbps).

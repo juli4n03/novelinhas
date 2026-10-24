@@ -181,6 +181,30 @@ O desfecho da Parte 3 termina numa imagem concreta da vida nova da protagonista,
 - Legendas grandes, sincronizadas, centralizadas.
 - Nunca mostrar logotipos, marcas, rostos de pessoas reais nem personagens de estúdios de animação existentes (o estilo é "de animação", os personagens são nossos).
 
+## Movimento por bloco (image-to-video)
+
+Cenas animadas (`src/animar_cenas.py`) partem da imagem pronta da cena, que vira o primeiro quadro do clipe:
+os personagens se mexem, o rosto continua o da referência. A narração é nossa, então ninguém fala nem mexe a
+boca. O prompt do clipe é a descrição da cena (o `prompt_imagem`) mais a direção do bloco abaixo.
+
+- `hook` — Hook (primeiros 3 segundos):
+  "Start immediately with the peak of the action already happening: one fast, clear, dramatic gesture in the first second, strong reaction from the other character."
+- `contexto` — Contexto:
+  "Calm everyday motion: small natural gestures, breathing, a slow head turn, wind in clothes and leaves."
+- `escalada` — Escalada:
+  "Rising tension: the antagonist leans in and gestures aggressively, the protagonist recoils, tense eye movements."
+- `virada` — Virada:
+  "The revelation moment: the character slowly reacts with growing surprise, eyes widen, a decisive gesture toward the key object."
+- `cliffhanger` — Cliffhanger:
+  "Frozen shock: the character reacts in disbelief, a sharp breath, then a slow tense stillness as if time stopped."
+- `desfecho` — Desfecho:
+  "Relief and dignity: the protagonist stands tall, a calm proud smile, gentle golden-hour breeze, peaceful motion."
+- `frutas` — Regra extra do tema frutas (vai em todo clipe do tema):
+  "Every character's head IS the fruit or vegetable from the image, with the same fruit texture and shape in every frame; never turn it into a human face; no human beings appear."
+
+Só cenas com personagem são animadas: no close de um objeto (documento, gravador) o modelo inventa uma pessoa
+segurando o objeto, com rosto humano (medido em 2026-10-24).
+
 ## Direção de câmera por bloco
 
 O prompt de imagem inclui o enquadramento do bloco da cena (em inglês, como abaixo). A montagem usa o mesmo bloco para escolher o movimento.

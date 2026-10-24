@@ -4,6 +4,8 @@ Etapa 4 da esteira: monta o vídeo 9:16 de cada parte.
 O que entra em cada parte:
     - imagens com movimento (Ken Burns pelo bloco da cena) e troca de enquadramento a cada ~3s
       (plano aberto / close no rosto, rostos localizados pelo Gemini e guardados em imagens/rostos.json);
+    - cenas animadas (clipes/parte_N/cena_XX.mp4, de src/animar_cenas.py) entram no lugar da imagem: o clipe
+      toca do ponto em que a cena começa, sem som próprio, e segura o último quadro se a cena for mais longa;
     - dissolução curta quando a imagem muda, corte seco quando só o enquadramento muda;
     - narração (voz/parte_N.mp3) + trilha por clima (assets/trilha/, troca conforme o bloco, abaixa sob a voz)
       + efeitos (whoosh na mudança de bloco, impacto na virada e no final), tudo normalizado em -14 LUFS;
@@ -134,6 +136,16 @@ def imagem_da_cena(pasta: Path, parte: int, cena: int) -> Path | None:
     return next(iter(sorted((pasta / "imagens" / f"parte_{parte}").glob(f"cena_{cena:02d}.*"))), None)
 
 
+def clipe_da_cena(pasta: Path, parte: int, cena: int) -> Path | None:
+    clipe = pasta / "clipes" / f"parte_{parte}" / f"cena_{cena:02d}.mp4"
+    return clipe if clipe.exists() else None
+
+
+def duracao_midia(ffmpeg: str, arquivo: Path) -> float:
+    ffprobe = str(Path(ffmpeg).with_name("ffprobe.exe" if ffmpeg.endswith(".exe") else "ffprobe"))
+    return float(rodar([ffprobe, "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(arquivo)]))
+
+
 # ---------------------------------------------------------------- rostos (para os closes)
 
 def detectar_rostos(pasta: Path, imagens: list[Path]) -> dict[str, list[list[int]]]:
@@ -218,12 +230,15 @@ def tomadas(roteiro_parte: dict, tempos_parte: dict) -> list[dict]:
     return lista
 
 
-def planejar(lista: list[dict], rostos_da_cena) -> list[dict]:
-    """Quebra cada tomada longa em enquadramentos de ~3s alternando aberto e close nos rostos."""
+def planejar(lista: list[dict], rostos_da_cena, animada=lambda cena: False) -> list[dict]:
+    """Quebra cada tomada longa em enquadramentos de ~3s alternando aberto e close nos rostos.
+
+    Cena animada fica numa tomada só, aberta: o movimento vem do clipe e o rosto se desloca nele.
+    """
     planos = []
     for t in lista:
         dur = t["fim"] - t["inicio"]
-        n = 1 if t["bloco"] == "hook" or dur < ALVO_TOMADA * 1.4 else max(1, round(dur / ALVO_TOMADA))
+        n = 1 if t["bloco"] == "hook" or animada(t["cena"]) or dur < ALVO_TOMADA * 1.4 else max(1, round(dur / ALVO_TOMADA))
         rostos = rostos_da_cena(t["cena"])
         # mesma imagem da tomada anterior (punch-in do cliffhanger): começa no enquadramento oposto,
         # senão é close seguido de close no mesmo rosto e o corte não aparece
@@ -232,7 +247,7 @@ def planejar(lista: list[dict], rostos_da_cena) -> list[dict]:
         for j in range(n):
             ini = t["inicio"] + dur * j / n
             fim = t["inicio"] + dur * (j + 1) / n
-            close = (j + comeca_close) % 2 == 1
+            close = (j + comeca_close) % 2 == 1 and not animada(t["cena"])
             rosto = rostos[(j // 2) % len(rostos)] if close and rostos else None
             planos.append({**t, "inicio": ini, "fim": fim, "close": close, "rosto": rosto,
                            # flash só quando muda o bloco da história; o resto é corte seco
@@ -279,10 +294,19 @@ def zoom_expr(bloco: str, frames: int) -> tuple[str, str]:
     return mov["z"].replace("p", p), x
 
 
-def filtro_plano(plano: dict, frames: int, dims: tuple[int, int], congelado: bool = False) -> str:
-    """Recorte (se close) + Ken Burns; congelado = cartela final, parado no último quadro e sem cor."""
+def filtro_plano(plano: dict, frames: int, dims: tuple[int, int], congelado: bool = False, video: bool = False) -> str:
+    """Recorte (se close) + Ken Burns; congelado = cartela final, parado no último quadro e sem cor.
+
+    video = a entrada é o clipe da cena animada: zoom leve por cima (o movimento já está no clipe), exceto no
+    punch do cliffhanger; o último quadro fica clonado se a tomada passar do fim do clipe.
+    """
     w, h = LARGURA * ESCALA_KB, ALTURA * ESCALA_KB
-    if plano["close"]:
+    if video:
+        primeiro = "trim=end_frame=1,setpts=PTS-STARTPTS," if congelado else ""
+        base = (f"{primeiro}fps={FPS},tpad=stop_mode=clone:stop_duration=600,"
+                f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}")
+        bloco = plano["bloco"] if plano["bloco"] in ("punch", "punch_final") else "close"
+    elif plano["close"]:
         x, y, cw, ch = caixa_close(*dims, plano["rosto"])
         base = f"crop={cw}:{ch}:{x}:{y},scale={w}:{h}"
         bloco = "close"
@@ -298,7 +322,8 @@ def filtro_plano(plano: dict, frames: int, dims: tuple[int, int], congelado: boo
     else:
         z, x = zoom_expr(bloco, frames)
     sem_cor = ",hue=s=0" if congelado else ""
-    return (f"{base},zoompan=z='{z}':x='{x}':y='ih/2-(ih/zoom/2)':d={frames}:s={LARGURA}x{ALTURA}:fps={FPS},"
+    # imagem: zoompan gera os quadros (d=frames); vídeo: um quadro de saída por quadro de entrada (d=1)
+    return (f"{base},zoompan=z='{z}':x='{x}':y='ih/2-(ih/zoom/2)':d={1 if video else frames}:s={LARGURA}x{ALTURA}:fps={FPS},"
             f"setsar=1{sem_cor},format=yuv420p")
 
 
@@ -392,8 +417,13 @@ def montar_parte(ffmpeg: str, pasta: Path, roteiro_parte: dict, tempos_parte: di
         if img is None:
             raise RuntimeError(f"Parte {n}: falta imagens/parte_{n}/cena_{cena:02d} (rode a etapa 2)")
     chave = lambda cena: imgs[cena].relative_to(pasta / "imagens").as_posix()
-    planos = planejar(lista, lambda cena: rostos.get(chave(cena), []))
+    animadas = {cena: c for cena in imgs if (c := clipe_da_cena(pasta, n, cena))}
+    planos = planejar(lista, lambda cena: rostos.get(chave(cena), []), lambda cena: cena in animadas)
     dims = {cena: dimensoes(ffmpeg, img) for cena, img in imgs.items()}
+    dur_clipe = {cena: duracao_midia(ffmpeg, c) for cena, c in animadas.items()}
+    inicio_cena = {}
+    for p in planos:
+        inicio_cena.setdefault(p["cena"], p["inicio"])
     inicio_cartela = duracao - DUR_CARTELA
     cartela_plano = {**planos[-1], "inicio": inicio_cartela, "fim": duracao, "dissolve": False}
 
@@ -408,8 +438,15 @@ def montar_parte(ffmpeg: str, pasta: Path, roteiro_parte: dict, tempos_parte: di
             extra = dissolve_frames if proximo and proximo["dissolve"] else 0
             frames = round(p["fim"] * FPS) - round(p["inicio"] * FPS) + extra
             clipe = tmp / f"plano_{k:02d}.mp4"
-            filtro = filtro_plano(p, frames, dims[p["cena"]], congelado=(k == len(todos) - 1))
-            rodar([ffmpeg, "-y", "-loglevel", "error", "-i", str(imgs[p["cena"]]), "-vf", filtro,
+            congelado = k == len(todos) - 1
+            if p["cena"] in animadas:
+                # o clipe continua de onde a cena está: o cliffhanger e a cartela seguem o mesmo movimento
+                ponto = min(p["inicio"] - inicio_cena[p["cena"]], max(dur_clipe[p["cena"]] - 0.1, 0))
+                entrada = ["-ss", f"{ponto:.3f}", "-i", str(animadas[p["cena"]]), "-an"]
+            else:
+                entrada = ["-i", str(imgs[p["cena"]])]
+            filtro = filtro_plano(p, frames, dims[p["cena"]], congelado=congelado, video=p["cena"] in animadas)
+            rodar([ffmpeg, "-y", "-loglevel", "error", *entrada, "-vf", filtro,
                    "-frames:v", str(frames), "-c:v", "libx264", "-preset", "veryfast", "-crf", "14", str(clipe)])
             clipes.append(clipe)
             # Grupos de clipes ligados por corte seco; entre um grupo e outro, dissolve.
@@ -486,7 +523,8 @@ def montar_parte(ffmpeg: str, pasta: Path, roteiro_parte: dict, tempos_parte: di
                 "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p", "-r", str(FPS),
                 "-c:a", "aac", "-b:a", "192k", "-t", f"{duracao:.3f}", "-movflags", "+faststart", str(saida.resolve())]
         rodar(cmd, cwd=tmp)
-    print(f"  Parte {n}: {len(planos)} enquadramentos ({len(lista)} imagens), {duracao:.1f}s -> {pasta.name}/video/{saida.name}")
+    print(f"  Parte {n}: {len(planos)} enquadramentos ({len(lista)} imagens, {len(animadas)} animadas), "
+          f"{duracao:.1f}s -> {pasta.name}/video/{saida.name}")
     return avisos
 
 
@@ -520,8 +558,9 @@ def main() -> int:
     if args.dry_run:
         for p in partes:
             for q in planejar(tomadas(p, tempos[p["numero"]]),
-                              lambda c, n=p["numero"]: rostos.get(f"parte_{n}/{(imagem_da_cena(pasta, n, c) or Path('?')).name}", [])):
-                tipo = "close" if q["close"] else "aberto"
+                              lambda c, n=p["numero"]: rostos.get(f"parte_{n}/{(imagem_da_cena(pasta, n, c) or Path('?')).name}", []),
+                              lambda c, n=p["numero"]: clipe_da_cena(pasta, n, c) is not None):
+                tipo = "clipe" if clipe_da_cena(pasta, p["numero"], q["cena"]) else "close" if q["close"] else "aberto"
                 print(f"  Parte {p['numero']} cena {q['cena']:02d} {q['bloco']:<11} {tipo:<6} "
                       f"{'dissolve' if q['dissolve'] else 'corte   '} {q['inicio']:6.2f}-{q['fim']:6.2f}s")
         return 0
