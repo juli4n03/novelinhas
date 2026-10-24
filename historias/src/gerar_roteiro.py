@@ -92,6 +92,9 @@ NAO_NOMES = {"Dona", "Seu", "Parte", "Deus", "Doutor", "Doutora"}
 
 TENTATIVAS_API = 5
 CODIGOS_TRANSITORIOS = {429, 500, 503}
+# Interactions API (TTS, Lyria): o SDK refaz 429 sozinho e dorme o Retry-After inteiro, sem teto (horas, quando
+# a cota diária acaba; medido em 2026-10-24). Só 500/503 ficam com o SDK; 429 sobe para o nosso retry.
+HTTP_INTERACTIONS = {"timeout": 120_000, "retry_options": {"attempts": 1, "http_status_codes": [500, 503]}}
 
 HOOK_FRACO = re.compile(
     r"^(oi|olá|ola|oie|gente|hoje (eu )?vou|vou (te )?contar|deixa eu (te )?contar)\b"
@@ -231,17 +234,29 @@ def montar_esquema_dialogo(papeis: list[str], justicas: list[str]) -> dict:
     })
 
 
+def codigo_http(e) -> int | None:
+    """Status HTTP do erro: `code` em google.genai.errors, `status_code` nos erros da Interactions API."""
+    codigo = getattr(e, "code", None) or getattr(e, "status_code", None)
+    return codigo if isinstance(codigo, int) else None
+
+
+def cota_diaria_esgotada(e) -> bool:
+    msg = str(getattr(e, "message", None) or e)
+    return codigo_http(e) == 429 and bool(re.search(r"per day|PerDay|retry in \d+h", msg))
+
+
 def erro_transitorio(e) -> bool:
     """Vale tentar de novo? 500/503 sim; 429 só se for limite por minuto.
 
     Cota zerada (free tier sem acesso ao modelo) ou cota diária esgotada não voltam esperando segundos.
     """
-    if e.code not in CODIGOS_TRANSITORIOS:
+    codigo = codigo_http(e)
+    if codigo not in CODIGOS_TRANSITORIOS:
         return False
-    if e.code != 429:
+    if codigo != 429:
         return True
-    msg = str(e.message or "")
-    return "limit: 0" not in msg and "PerDay" not in msg and not re.search(r"retry in \d+h", msg)
+    msg = str(getattr(e, "message", None) or e)
+    return "limit: 0" not in msg and not cota_diaria_esgotada(e)
 
 
 class ErroGeracao(Exception):
