@@ -55,16 +55,27 @@ from gerar_roteiro import (
 )
 from montar_video import achar_ffmpeg, duracao_midia
 
-PROVEDORES = ["veo", "dashscope", "omni"]
-PROVEDOR_PADRAO = "veo"   # decisão do dono, 2026-10-24: Alibaba em espera
-MODELO_PADRAO = {"veo": "veo-3.1-lite-generate-preview", "dashscope": "vidu/viduq2-pro-fast_img2video",
-                 "omni": "gemini-omni-1.1-flash"}
+PROVEDORES = ["wavespeed", "veo", "dashscope", "omni"]
+# Decisão do dono, 2026-10-24: Vidu pela WaveSpeed. Veo 3.1 Lite responde 404 "no longer available" na Gemini API;
+# a Alibaba dá 403 AccessDenied.Unpurchased em todo modelo de vídeo (código mantido, fora do padrão).
+PROVEDOR_PADRAO = "wavespeed"
+MODELO_PADRAO = {"wavespeed": "vidu/q2-pro/image-to-video-fast", "veo": "veo-3.1-lite-generate-preview",
+                 "dashscope": "vidu/viduq2-pro-fast_img2video", "omni": "gemini-omni-1.1-flash"}
 MAX_SEG_PADRAO = 5          # ANIMAR_MAX_SEG: teto do clipe pedido, em segundos
 BLOCOS_BOOMERANG = {"escalada", "contexto"}   # nunca em hook, virada ou cliffhanger
 BLOCOS_SO_IMAGEM = {"contexto"}               # no modo tudo: plano de ambiente fica com imagem + Ken Burns
 
-# Veo na Gemini API. O id não aparece em models.list(), mas models.get() responde (ação predictLongRunning),
-# conferido em 2026-10-24. US$/s em 720p: preço de lista informado pelo dono (Lite) e doc (Fast).
+# WaveSpeed (revendedor; WAVESPEED_API_KEY). Preço em 720p (página do modelo, 2026-10-24): US$ 0,04 pelo
+# primeiro segundo + US$ 0,01 por segundo a mais; duração 1-8 s; prompt até 2.000 caracteres. A imagem vai por
+# upload (/api/v3/media/upload/binary -> download_url); bgm (música) vem ligado por padrão e é desligado aqui.
+MODELOS_WAVESPEED = {
+    "vidu/q2-pro/image-to-video-fast": {"base": 0.04, "por_segundo": 0.01, "duracao": (1, 8), "prompt": 2000},
+}
+URL_WAVESPEED = "https://api.wavespeed.ai/api/v3"
+CONSULTA_WAVESPEED_S, ESPERA_MAX_WAVESPEED_S = 3, 900
+
+# Veo na Gemini API. O id não aparece em models.list(); models.get() responde, mas gerar dá 404 "no longer
+# available" (2026-10-24). US$/s em 720p: preço de lista informado pelo dono (Lite) e doc (Fast).
 PRECO_VEO = {"veo-3.1-lite-generate-preview": 0.05, "veo-3.1-fast-generate-preview": 0.10}
 DURACOES_VEO = (4, 6, 8)    # únicas durações aceitas (doc do Veo 3.1)
 CONSULTA_VEO_S, ESPERA_MAX_VEO_S = 10, 900
@@ -107,24 +118,36 @@ def duracao_clipe(provedor: str, modelo: str, alvo_s: float) -> int:
         return 10
     if provedor == "veo":
         return next((d for d in DURACOES_VEO if d >= alvo_s - 0.05), DURACOES_VEO[-1])
-    minimo, maximo = MODELOS_ALIBABA.get(modelo, {}).get("duracao", (5, 5))
+    tabela = MODELOS_WAVESPEED if provedor == "wavespeed" else MODELOS_ALIBABA
+    minimo, maximo = tabela.get(modelo, {}).get("duracao", (5, 5))
     return min(max(math.ceil(alvo_s - 0.05), minimo), maximo)
 
 
 def preco_por_segundo(provedor: str, modelo: str) -> float | None:
+    """Preço marginal por segundo (a WaveSpeed ainda cobra a base por clipe; ver custo_clipe)."""
     if provedor == "veo":
         return PRECO_VEO.get(modelo)
     if provedor == "dashscope":
         return MODELOS_ALIBABA.get(modelo, {}).get("preco")
+    if provedor == "wavespeed":
+        return MODELOS_WAVESPEED.get(modelo, {}).get("por_segundo")
     return None
+
+
+def custo_clipe(provedor: str, modelo: str, duracao: int) -> float | None:
+    if provedor == "wavespeed":
+        spec = MODELOS_WAVESPEED.get(modelo)
+        return spec["base"] + spec["por_segundo"] * max(duracao - 1, 0) if spec else None
+    preco = preco_por_segundo(provedor, modelo)
+    return duracao * preco if preco else None
 
 
 def custo_estimado(provedor: str, modelo: str, duracoes: list[int]) -> float | None:
     if provedor == "omni":
         preco = PRECO_TOKENS.get(modelo)
         return len(duracoes) * TOKENS_VIDEO_POR_CLIPE * preco["video"] / 1e6 if preco else None
-    preco = preco_por_segundo(provedor, modelo)
-    return sum(duracoes) * preco if preco else None
+    custos = [custo_clipe(provedor, modelo, d) for d in duracoes]
+    return None if None in custos else sum(custos)
 
 
 def custo_omni(modelo: str, uso) -> float | None:
@@ -227,6 +250,50 @@ def gerar_veo(cliente, modelo: str, imagem: Path, prompt: str, negativo: str,
     dados = cliente.files.download(file=videos[0].video) or videos[0].video.video_bytes
     preco = PRECO_VEO.get(modelo)
     return dados, duracao * preco if preco else None, {"operacao": operacao.name}
+
+
+# ---------------------------------------------------------------- WaveSpeed
+
+def chamar_wavespeed(cliente, metodo: str, caminho: str, **kw) -> dict:
+    """Uma chamada à API da WaveSpeed; devolve o conteúdo de "data" (as respostas vêm embrulhadas nele)."""
+    for tentativa in range(1, TENTATIVAS_API + 1):
+        r = cliente.request(metodo, f"{URL_WAVESPEED}{caminho}", **kw)
+        corpo = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
+        if r.status_code < 400:
+            return corpo.get("data", corpo)
+        erro = ErroVideo(r.status_code, str(corpo.get("message") or r.text[:300]))
+        if not erro_transitorio(erro) or tentativa == TENTATIVAS_API:
+            raise erro
+        espera = 30 * tentativa
+        print(f"    WaveSpeed respondeu {r.status_code}; nova tentativa em {espera}s...", flush=True)
+        time.sleep(espera)
+
+
+def gerar_wavespeed(cliente, modelo: str, imagem: Path, prompt: str,
+                    duracao: int) -> tuple[bytes, float | None, dict]:
+    """Sobe a imagem, cria a tarefa, consulta a cada 3 s e baixa o MP4. Sem música (bgm) e sem som usado."""
+    import httpx
+
+    envio = chamar_wavespeed(cliente, "POST", "/media/upload/binary", files={
+        "file": (imagem.name, imagem.read_bytes(), MIME.get(imagem.suffix.lower(), "image/png"))})
+    tarefa = chamar_wavespeed(cliente, "POST", f"/{modelo}", json={
+        "prompt": prompt, "image": envio["download_url"], "duration": duracao, "resolution": "720p",
+        "bgm": False, "movement_amplitude": "auto"})
+    inicio = time.time()
+    while True:
+        estado = chamar_wavespeed(cliente, "GET", f"/predictions/{tarefa['id']}/result")
+        if estado.get("status") == "completed":
+            break
+        if estado.get("status") in ("failed", "cancelled", "timeout", "deleted"):
+            raise ErroVideo(200, f"tarefa {tarefa['id']} {estado.get('status')}: {estado.get('error', '')}")
+        if time.time() - inicio > ESPERA_MAX_WAVESPEED_S:
+            raise ErroVideo(200, f"tarefa {tarefa['id']} ainda {estado.get('status')} depois de "
+                                 f"{ESPERA_MAX_WAVESPEED_S // 60} min")
+        time.sleep(CONSULTA_WAVESPEED_S)
+    # link do resultado: baixa sem a chave da WaveSpeed
+    video = httpx.get(estado["outputs"][0], timeout=120, follow_redirects=True)
+    video.raise_for_status()
+    return video.content, custo_clipe("wavespeed", modelo, duracao), {"tarefa": tarefa["id"]}
 
 
 # ---------------------------------------------------------------- Omni (Gemini API)
@@ -398,7 +465,8 @@ def main() -> int:
     negativo = direcoes.get("negativo", "")
     if roteiro.get("tema") == "frutas":
         negativo = f"{negativo}, {direcoes.get('negativo_frutas', '')}".strip(", ")
-    limite_prompt = MODELOS_ALIBABA.get(modelo, {}).get("prompt") if provedor == "dashscope" else None
+    limite_prompt = {"dashscope": MODELOS_ALIBABA, "wavespeed": MODELOS_WAVESPEED}.get(provedor, {}).get(
+        modelo, {}).get("prompt")
     escolhidas = {tuple(int(x) for x in c.split(":")) for c in args.cenas} if args.cenas else None
     prompts = {(p["numero"], i): pr for p in roteiro["partes"] for i, _, pr in imagens_da_parte(p)}
     partes = {p["numero"]: p for p in roteiro["partes"]}
@@ -434,8 +502,10 @@ def main() -> int:
             vv = f", vai-e-volta cobre {2 * item['duracao']} s" if item["boomerang"] else ""
             print(f"  parte {item['parte']} cena {item['cena']:02d} [{item['bloco']}, {item['tela']:.1f} s na tela -> "
                   f"clipe {item['duracao']} s{vv}]")
-        print(f"\nCusto da história inteira por modo ({modelo}"
-              f"{f', US$ {preco:.3f}/s' if preco else ''}; segundos pedidos × preço):")
+        tarifa = (f"US$ {MODELOS_WAVESPEED[modelo]['base']:.2f} por clipe + US$ {preco:.3f}/s além do 1º"
+                  if provedor == "wavespeed" and modelo in MODELOS_WAVESPEED else
+                  f"US$ {preco:.3f}/s" if preco else "preço por clipe")
+        print(f"\nCusto da história inteira por modo ({modelo}, {tarifa}):")
         for modo in ("hibrido", "tudo"):
             linha = []
             for vai_volta in (False, True):
@@ -450,7 +520,13 @@ def main() -> int:
         print("Nada a gerar.")
         return 0
 
-    if provedor == "dashscope":
+    if provedor == "wavespeed":
+        chave = os.environ.get("WAVESPEED_API_KEY")
+        if not chave:
+            print("Falta WAVESPEED_API_KEY no .env (conta em wavespeed.ai, com créditos; veja o README).",
+                  file=sys.stderr)
+            return 1
+    elif provedor == "dashscope":
         chave = os.environ.get("DASHSCOPE_API_KEY")
         if not chave:
             print("Falta DASHSCOPE_API_KEY no .env (Alibaba Model Studio, região Singapura; veja o README).",
@@ -475,11 +551,15 @@ def main() -> int:
             print("Cancelado.")
             return 0
 
-    if provedor == "dashscope":
+    if provedor in ("wavespeed", "dashscope"):
         import httpx
 
         cliente = httpx.Client(headers={"Authorization": f"Bearer {chave}"}, timeout=120, follow_redirects=True)
-        gerar = lambda item: gerar_alibaba(cliente, modelo, item["imagem"], item["prompt"], negativo, item["duracao"])
+        if provedor == "wavespeed":
+            gerar = lambda item: gerar_wavespeed(cliente, modelo, item["imagem"], item["prompt"], item["duracao"])
+        else:
+            gerar = lambda item: gerar_alibaba(cliente, modelo, item["imagem"], item["prompt"], negativo,
+                                               item["duracao"])
     elif provedor == "veo":
         from google import genai
 
