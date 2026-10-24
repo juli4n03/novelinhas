@@ -1,28 +1,36 @@
 """
 Etapa 2b da esteira (opcional, paga): anima cenas com image-to-video.
 
-A imagem pronta da cena (etapa 2) vira o primeiro quadro de um clipe de ~10 s em que os personagens se mexem;
-o rosto continua o da referência. O prompt é a descrição da cena (prompt_imagem do roteiro) mais a direção
-de movimento do bloco (seção "Movimento por bloco" da bíblia). O clipe sai com áudio do modelo, que a
-montagem descarta: a voz é a nossa. A montagem (etapa 4) usa o clipe quando ele existe e o Ken Burns quando não.
+A imagem pronta da cena (etapa 2) vira o primeiro quadro de um clipe em que os personagens se mexem; o rosto
+continua o da referência. O prompt é a descrição da cena (prompt_imagem do roteiro) mais a direção de movimento
+do bloco (seção "Movimento por bloco" da bíblia). A voz é a nossa: a montagem descarta qualquer som do clipe e
+usa o clipe quando ele existe (Ken Burns quando não).
+
+Dois provedores, escolhidos pelo nome do modelo (--modelo ou VIDEO_MODEL no .env):
+    gemini-omni-1.1-flash   Gemini API (chave de imagem); clipe sempre ~10 s; ~US$ 1,02 por clipe 720p
+    wan2.6-i2v-flash        Alibaba Model Studio (DASHSCOPE_API_KEY); clipe mudo do tamanho da cena na tela
+                            (2-15 s); US$ 0,025/s em 720p
+    wan2.2-i2v-flash        idem, clipe fixo de 5 s; US$ 0,036/s em 720p
 
 Uso:
     python src/animar_cenas.py --dry-run                       # plano e custo (modo híbrido) da história mais recente
     python src/animar_cenas.py --pasta output/<data>-<slug>    # hook + virada + cena final de cada parte
-    python src/animar_cenas.py --modo tudo --dry-run           # todas as cenas com imagem própria
+    python src/animar_cenas.py --modo tudo --dry-run           # todas as cenas com personagem
     python src/animar_cenas.py --cenas 1:0 2:4 --sim           # só estas (PARTE:CENA; cena 0 = hook)
+    python src/animar_cenas.py --modelo wan2.6-i2v-flash --saida clipes_wan   # outro provedor, outra pasta
 
-Saída (dentro da pasta da história):
-    clipes/parte_N/cena_XX.mp4   -> clipe 720x1280, 24 fps
-    clipes/clipes.json           -> prompt, modelo, tokens e custo de cada clipe
+Saída (dentro da pasta da história; --saida troca "clipes"):
+    clipes/parte_N/cena_XX.mp4   -> clipe 9:16 720p
+    clipes/clipes.json           -> prompt, modelo, duração e custo de cada clipe
 
-Custa dinheiro (sem free tier): o custo estimado é impresso e confirmado antes de qualquer chamada.
+Custa dinheiro: o custo estimado é impresso e confirmado antes de qualquer chamada.
 Clipes que já existem nunca são refeitos; para refazer um, apague o arquivo.
 """
 
 import argparse
 import base64
 import json
+import math
 import os
 import sys
 import time
@@ -38,23 +46,52 @@ from gerar_roteiro import (
 )
 
 MODELO_PADRAO = "gemini-omni-1.1-flash"   # Veo 3.1 preview saiu da Gemini API em 2026-10-22; o Omni é o substituto
-RESOLUCAO = "720p"
-# US$ por milhão de tokens (página de preços, 2026-10-24). Um clipe 720p de 10 s deu 57.920 tokens de vídeo.
+# Omni: US$ por milhão de tokens (página de preços, 2026-10-24). Um clipe 720p de 10 s deu 57.920 tokens de vídeo.
 PRECO_TOKENS = {"gemini-omni-1.1-flash": {"entrada": 1.50, "texto": 9.00, "video": 17.50}}
 TOKENS_VIDEO_POR_CLIPE = 58_000
 TIMEOUT_CLIPE_MS = 600_000   # o clipe vem na resposta; levou ~40 s no teste
+# Wan: US$ por segundo de vídeo mudo 720P em Singapura (página de preços do Model Studio, 2026-10-24).
+# A conta nova tem 50 s grátis por 90 dias.
+PRECO_SEGUNDO_WAN = {"wan2.6-i2v-flash": 0.025, "wan2.2-i2v-flash": 0.036}
+DURACAO_WAN = {"wan2.6-i2v-flash": (2, 15), "wan2.2-i2v-flash": (5, 5)}   # (mínimo, máximo) em segundos
+LIMITE_PROMPT_WAN = {"wan2.6-i2v-flash": 1500, "wan2.2-i2v-flash": 800}
+URL_WAN_PADRAO = "https://dashscope-intl.aliyuncs.com"   # com DASHSCOPE_WORKSPACE usa o endereço do workspace
+CONSULTA_WAN_S, ESPERA_MAX_WAN_S = 15, 900
 MIME = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
 INSTRUCOES = ("Keep every character's design, colors, clothes and the setting exactly as in the image; "
               "same framing, no camera cuts, no new characters, no text or logos. "
               "No dialogue and no lip movement: only natural body motion and ambient sound.")
 
 
-def custo_estimado(modelo: str, n: int) -> float | None:
+class ErroVideo(Exception):
+    """Erro HTTP do provedor de vídeo, no formato que codigo_http()/erro_transitorio() entendem."""
+
+    def __init__(self, status_code: int, message: str):
+        super().__init__(f"{status_code}: {message}")
+        self.status_code, self.message = status_code, message
+
+
+def provedor(modelo: str) -> str:
+    return "wan" if modelo.startswith("wan") else "omni"
+
+
+def duracao_pedida(modelo: str, segundos_na_tela: float) -> int:
+    """Wan: o clipe cobre o tempo da cena na tela (arredondado para cima), dentro do que o modelo aceita."""
+    if provedor(modelo) == "omni":
+        return 10
+    minimo, maximo = DURACAO_WAN.get(modelo, (5, 5))
+    return min(max(math.ceil(segundos_na_tela), minimo), maximo)
+
+
+def custo_estimado(modelo: str, duracoes: list[int]) -> float | None:
+    if provedor(modelo) == "wan":
+        preco = PRECO_SEGUNDO_WAN.get(modelo)
+        return sum(duracoes) * preco if preco else None
     preco = PRECO_TOKENS.get(modelo)
-    return n * TOKENS_VIDEO_POR_CLIPE * preco["video"] / 1e6 if preco else None
+    return len(duracoes) * TOKENS_VIDEO_POR_CLIPE * preco["video"] / 1e6 if preco else None
 
 
-def custo_real(modelo: str, uso) -> float | None:
+def custo_omni(modelo: str, uso) -> float | None:
     preco = PRECO_TOKENS.get(modelo)
     if not preco or uso is None:
         return None
@@ -80,27 +117,98 @@ def escolher_cenas(parte: dict, modo: str) -> list[int]:
     return [i for i in com_personagem if i in (0, virada, ultima)]
 
 
-def montar_prompt(prompt_imagem: str, direcao: str, regra_tema: str = "") -> str:
-    return f"Animate this exact 3D animated film still. Scene: {prompt_imagem}. Motion: {direcao} {INSTRUCOES} {regra_tema}".strip()
+def segundos_na_tela(tempos_parte: dict | None, cena: int) -> float:
+    """Quanto tempo a imagem da cena fica na tela (segmentos que a usam), pelo voz/tempos.json."""
+    if not tempos_parte:
+        return 5.0
+    return sum(s["fim"] - s["inicio"] for s in tempos_parte["segmentos"] if s["cena"] == cena) or 5.0
 
 
-def gerar_clipe(cliente, modelo: str, imagem: Path, prompt: str):
-    """Uma chamada image-to-video. Devolve a interação (vídeo em base64 + uso de tokens)."""
+def montar_prompt(prompt_imagem: str, direcao: str, regra_tema: str = "", limite: int | None = None) -> str:
+    fixo = f"Motion: {direcao} {INSTRUCOES} {regra_tema}".strip()
+    cena = f"Animate this exact 3D animated film still. Scene: {prompt_imagem}."
+    if limite and len(cena) + 1 + len(fixo) > limite:   # Wan limita o prompt: corta a descrição, nunca a direção
+        cena = cena[:max(limite - len(fixo) - 5, 0)].rstrip() + "..."
+    return f"{cena} {fixo}"
+
+
+def gerar_omni(cliente, modelo: str, imagem: Path, prompt: str) -> tuple[bytes, float | None, dict]:
+    """Uma chamada à Interactions API: o vídeo volta na resposta. Devolve (mp4, custo, extras para o registro)."""
     for tentativa in range(1, TENTATIVAS_API + 1):
         try:
-            return cliente.interactions.create(
+            r = cliente.interactions.create(
                 model=modelo,
                 input=[{"type": "image", "data": base64.b64encode(imagem.read_bytes()).decode(),
                         "mime_type": MIME.get(imagem.suffix.lower(), "image/png")},
                        {"type": "text", "text": prompt}],
-                response_format={"type": "video", "aspect_ratio": "9:16", "resolution": RESOLUCAO},
+                response_format={"type": "video", "aspect_ratio": "9:16", "resolution": "720p"},
             )
+            break
         except Exception as e:   # erros da Interactions API não herdam de google.genai.errors.APIError
             if codigo_http(e) is None or not erro_transitorio(e) or tentativa == TENTATIVAS_API:
                 raise
             espera = 30 * tentativa
             print(f"    API respondeu {codigo_http(e)}; nova tentativa em {espera}s...", flush=True)
             time.sleep(espera)
+    video = getattr(r, "output_video", None)
+    if not video or not video.data:
+        raise ErroVideo(200, "o modelo não devolveu vídeo (bloqueio ou recusa); ajuste o prompt")
+    return base64.b64decode(video.data), custo_omni(modelo, getattr(r, "usage", None)), {}
+
+
+def url_wan() -> str:
+    if os.environ.get("DASHSCOPE_BASE_URL"):
+        return os.environ["DASHSCOPE_BASE_URL"].rstrip("/")
+    workspace = os.environ.get("DASHSCOPE_WORKSPACE")
+    return f"https://{workspace}.ap-southeast-1.maas.aliyuncs.com" if workspace else URL_WAN_PADRAO
+
+
+def chamar_wan(cliente, metodo: str, caminho: str, **kw) -> dict:
+    for tentativa in range(1, TENTATIVAS_API + 1):
+        r = cliente.request(metodo, f"{url_wan()}{caminho}", **kw)
+        corpo = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
+        if r.status_code < 400:
+            return corpo
+        erro = ErroVideo(r.status_code, f"{corpo.get('code', '')} {corpo.get('message', r.text[:300])}".strip())
+        if not erro_transitorio(erro) or tentativa == TENTATIVAS_API:
+            raise erro
+        espera = 30 * tentativa
+        print(f"    Wan respondeu {r.status_code}; nova tentativa em {espera}s...", flush=True)
+        time.sleep(espera)
+
+
+def gerar_wan(cliente, modelo: str, imagem: Path, prompt: str, negativo: str,
+              duracao: int) -> tuple[bytes, float | None, dict]:
+    """Tarefa assíncrona do Model Studio: cria, consulta a cada 15 s e baixa o MP4 (o link vale 24 h)."""
+    mime = MIME.get(imagem.suffix.lower(), "image/png")
+    parametros = {"resolution": "720P", "prompt_extend": False, "watermark": False}
+    if DURACAO_WAN.get(modelo, (5, 5))[1] > 5:   # wan2.2 é fixo em 5 s e não aceita duration/audio
+        parametros.update(duration=duracao, audio=False)
+    tarefa = chamar_wan(cliente, "POST", "/api/v1/services/aigc/video-generation/video-synthesis",
+                        headers={"X-DashScope-Async": "enable"},
+                        json={"model": modelo, "parameters": parametros,
+                              "input": {"prompt": prompt, "negative_prompt": negativo[:500],
+                                        "img_url": f"data:{mime};base64,{base64.b64encode(imagem.read_bytes()).decode()}"}})
+    task_id = tarefa["output"]["task_id"]
+    inicio = time.time()
+    while True:
+        time.sleep(CONSULTA_WAN_S)
+        estado = chamar_wan(cliente, "GET", f"/api/v1/tasks/{task_id}")
+        situacao = estado["output"]["task_status"]
+        if situacao == "SUCCEEDED":
+            break
+        if situacao in ("FAILED", "CANCELED", "UNKNOWN"):
+            raise ErroVideo(200, f"tarefa {task_id} {situacao}: {estado['output'].get('message', '')}")
+        if time.time() - inicio > ESPERA_MAX_WAN_S:
+            raise ErroVideo(200, f"tarefa {task_id} ainda {situacao} depois de {ESPERA_MAX_WAN_S // 60} min")
+    import httpx
+
+    # link pré-assinado do OSS: baixa sem a chave da DashScope (não vaza a chave nem mistura duas autenticações)
+    video = httpx.get(estado["output"]["video_url"], timeout=120, follow_redirects=True)
+    video.raise_for_status()
+    segundos = (estado.get("usage") or {}).get("duration") or duracao
+    preco = PRECO_SEGUNDO_WAN.get(modelo)
+    return video.content, segundos * preco if preco else None, {"task_id": task_id, "duracao_s": segundos}
 
 
 def main() -> int:
@@ -110,6 +218,7 @@ def main() -> int:
                     help="hibrido: hook + virada + cena final de cada parte; tudo: todas as cenas")
     ap.add_argument("--cenas", nargs="+", metavar="PARTE:CENA", help="só estas cenas, ex.: 1:0 2:4 (ignora --modo)")
     ap.add_argument("--modelo", default=None, help=f"padrão: VIDEO_MODEL do .env ou {MODELO_PADRAO}")
+    ap.add_argument("--saida", default="clipes", help="pasta dos clipes dentro da história (padrão: clipes)")
     ap.add_argument("--limite", type=int, help="gera no máximo N clipes nesta rodada")
     ap.add_argument("--sim", action="store_true", help="não pergunta antes de gastar")
     ap.add_argument("--dry-run", action="store_true", help="não chama a API; mostra o plano e o custo")
@@ -122,12 +231,19 @@ def main() -> int:
         print("Nenhum roteiro.json encontrado (rode a etapa 1 ou passe --pasta).", file=sys.stderr)
         return 1
     roteiro = json.loads((pasta / "roteiro.json").read_text(encoding="utf-8"))
+    tempos_json = pasta / "voz" / "tempos.json"
+    tempos = ({p["numero"]: p for p in json.loads(tempos_json.read_text(encoding="utf-8"))["partes"]}
+              if tempos_json.exists() else {})
     direcoes = ler_itens(BIBLE.read_text(encoding="utf-8"), "Movimento por bloco")
     if "hook" not in direcoes:
         print("bible.md sem a seção 'Movimento por bloco' no formato `id` esperado.", file=sys.stderr)
         return 1
 
     regra_tema = direcoes.get(roteiro.get("tema", "realista"), "")   # ex.: `frutas` (cabeça é a fruta, sem humanos)
+    negativo = direcoes.get("negativo", "")
+    if roteiro.get("tema") == "frutas":
+        negativo = f"{negativo}, {direcoes.get('negativo_frutas', '')}".strip(", ")
+    limite_prompt = LIMITE_PROMPT_WAN.get(modelo) if provedor(modelo) == "wan" else None
     escolhidas = {tuple(int(x) for x in c.split(":")) for c in args.cenas} if args.cenas else None
     plano, avisos = [], []
     for p in roteiro["partes"]:
@@ -140,35 +256,45 @@ def main() -> int:
                 avisos.append(f"Parte {n} cena {i}: sem imagem própria (rode a etapa 2); pulada")
                 continue
             bloco = bloco_da_cena(p, i)
-            destino = pasta / "clipes" / f"parte_{n}" / f"cena_{i:02d}.mp4"
+            destino = pasta / args.saida / f"parte_{n}" / f"cena_{i:02d}.mp4"
             plano.append({"parte": n, "cena": i, "bloco": bloco, "imagem": imagem, "destino": destino,
-                          "prompt": montar_prompt(prompts[i], direcoes.get(bloco, direcoes["escalada"]), regra_tema),
+                          "duracao": duracao_pedida(modelo, segundos_na_tela(tempos.get(n), i)),
+                          "prompt": montar_prompt(prompts[i], direcoes.get(bloco, direcoes["escalada"]), regra_tema,
+                                                  limite_prompt),
                           "pronto": destino.exists()})
 
     pendentes = [item for item in plano if not item["pronto"]]
     if args.limite is not None:
         pendentes = pendentes[:args.limite]
-    estimado = custo_estimado(modelo, len(pendentes))
+    estimado = custo_estimado(modelo, [item["duracao"] for item in pendentes])
     custo = f"US$ {estimado:.2f}" if estimado is not None else "preço desconhecido para este modelo"
     print(f"História: {roteiro['titulo']}  ({pasta.name})")
-    print(f"Modelo: {modelo} ({RESOLUCAO}, 9:16, ~10 s por clipe)")
-    print(f"Clipes: {len(plano)} no plano, {sum(i['pronto'] for i in plano)} prontos, "
-          f"{len(pendentes)} a gerar agora -> custo estimado {custo}")
+    print(f"Modelo: {modelo} (720p, 9:16) -> {args.saida}/")
+    print(f"Clipes: {len(plano)} no plano, {sum(i['pronto'] for i in plano)} prontos, {len(pendentes)} a gerar agora "
+          f"({sum(i['duracao'] for i in pendentes)} s de vídeo) -> custo estimado {custo}")
     for a in avisos:
         print(f"  AVISO: {a}")
 
     if args.dry_run:
         for item in pendentes:
-            print(f"  parte {item['parte']} cena {item['cena']:02d} [{item['bloco']}]: {item['prompt'][:110]}...")
+            print(f"  parte {item['parte']} cena {item['cena']:02d} [{item['bloco']}, {item['duracao']} s]: "
+                  f"{item['prompt'][:100]}...")
         return 0
     if not pendentes:
         print("Nada a gerar.")
         return 0
 
-    chave = os.environ.get("GEMINI_API_KEY_IMAGEM") or os.environ.get("GEMINI_API_KEY", "cole_sua_chave_aqui")
-    if chave == "cole_sua_chave_aqui":
-        print("Falta GEMINI_API_KEY (ou GEMINI_API_KEY_IMAGEM) no .env (veja .env.example).", file=sys.stderr)
-        return 1
+    if provedor(modelo) == "wan":
+        chave = os.environ.get("DASHSCOPE_API_KEY")
+        if not chave:
+            print("Falta DASHSCOPE_API_KEY no .env (Alibaba Model Studio, região Singapura; veja o README).",
+                  file=sys.stderr)
+            return 1
+    else:
+        chave = os.environ.get("GEMINI_API_KEY_IMAGEM") or os.environ.get("GEMINI_API_KEY", "cole_sua_chave_aqui")
+        if chave == "cole_sua_chave_aqui":
+            print("Falta GEMINI_API_KEY (ou GEMINI_API_KEY_IMAGEM) no .env (veja .env.example).", file=sys.stderr)
+            return 1
     if not args.sim:
         try:
             resposta = input(f"Gerar {len(pendentes)} clipes ({custo})? [s/N] ")
@@ -179,43 +305,53 @@ def main() -> int:
             print("Cancelado.")
             return 0
 
-    from google import genai
+    if provedor(modelo) == "wan":
+        import httpx
 
-    cliente = genai.Client(api_key=chave, http_options={**HTTP_INTERACTIONS, "timeout": TIMEOUT_CLIPE_MS})
-    relatorio = pasta / "clipes" / "clipes.json"
+        cliente = httpx.Client(headers={"Authorization": f"Bearer {chave}"}, timeout=120, follow_redirects=True)
+        gerar = lambda item: gerar_wan(cliente, modelo, item["imagem"], item["prompt"], negativo, item["duracao"])
+    else:
+        from google import genai
+
+        cliente = genai.Client(api_key=chave, http_options={**HTTP_INTERACTIONS, "timeout": TIMEOUT_CLIPE_MS})
+        gerar = lambda item: gerar_omni(cliente, modelo, item["imagem"], item["prompt"])
+
+    relatorio = pasta / args.saida / "clipes.json"
     registros = json.loads(relatorio.read_text(encoding="utf-8")) if relatorio.exists() else {"clipes": []}
     gasto, geradas = 0.0, 0
     for item in pendentes:
         onde = f"parte {item['parte']} cena {item['cena']:02d}"
-        print(f"  {onde} [{item['bloco']}]...", flush=True)
+        print(f"  {onde} [{item['bloco']}, {item['duracao']} s]...", flush=True)
         try:
-            r = gerar_clipe(cliente, modelo, item["imagem"], item["prompt"])
+            dados, valor, extras = gerar(item)
+        except ErroVideo as e:
+            if e.status_code == 200:   # recusa ou tarefa que falhou: segue para a próxima cena
+                avisos.append(f"{onde}: {e.message}")
+                continue
+            print(f"Erro da API ({e.status_code}): {e.message}", file=sys.stderr)
+            print(f"{geradas} clipes gerados antes do erro; rode de novo para continuar de onde parou.", file=sys.stderr)
+            break
         except Exception as e:
             if codigo_http(e) is None:
                 raise
             print(f"Erro da API ({codigo_http(e)}): {getattr(e, 'message', None) or e}", file=sys.stderr)
             print(f"{geradas} clipes gerados antes do erro; rode de novo para continuar de onde parou.", file=sys.stderr)
             break
-        video = getattr(r, "output_video", None)
-        if not video or not video.data:
-            avisos.append(f"{onde}: o modelo não devolveu vídeo (bloqueio ou recusa); ajuste o prompt")
-            continue
         item["destino"].parent.mkdir(parents=True, exist_ok=True)
-        item["destino"].write_bytes(base64.b64decode(video.data))
-        valor = custo_real(modelo, getattr(r, "usage", None))
+        item["destino"].write_bytes(dados)
         gasto += valor or 0
         geradas += 1
         registros["clipes"].append({
             "parte": item["parte"], "cena": item["cena"], "bloco": item["bloco"],
             "arquivo": item["destino"].relative_to(relatorio.parent).as_posix(),
             "imagem": item["imagem"].name, "modelo": modelo, "data": date.today().isoformat(),
-            "prompt": item["prompt"], "custo_usd": round(valor, 4) if valor is not None else None,
+            "prompt": item["prompt"], "custo_usd": round(valor, 4) if valor is not None else None, **extras,
         })
 
     relatorio.parent.mkdir(parents=True, exist_ok=True)
     registros["avisos"] = avisos
     relatorio.write_text(json.dumps(registros, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"{geradas} clipes gerados (US$ {gasto:.2f} pelos tokens usados)")
+    print(f"{geradas} clipes gerados (US$ {gasto:.2f} pelo uso informado)")
     for a in avisos:
         print(f"  AVISO: {a}")
     return 0
