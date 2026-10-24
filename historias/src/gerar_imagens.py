@@ -31,7 +31,8 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from gerar_roteiro import (
-    BIBLE, RAIZ, TEMAS, TENTATIVAS_API, erro_transitorio, imagens_da_parte, ler_fichas, ultima_historia,
+    BIBLE, RAIZ, TEMAS, TENTATIVAS_API, erro_transitorio, imagens_da_parte, ler_estilos, ler_fichas,
+    ultima_historia,
 )
 
 REFERENCIAS = RAIZ / "assets" / "personagens"   # tema realista; outros temas em subpastas (personagens/frutas/)
@@ -43,16 +44,18 @@ PRECO_POR_IMAGEM = {
     "gemini-3.1-flash-image": 0.067,
     "gemini-3-pro-image": 0.134,
 }
-ESTILO_REFERENCIA = {
-    "realista": "character reference portrait, waist-up, facing the camera, plain light gray background, "
-                "soft even studio light, photorealistic, no text, no logos",
-    "frutas": "character reference sheet portrait, waist-up, facing the camera, plain light gray background, "
-              "soft even studio light, high-quality 3D animated feature film render, no text, no logos",
-}
+# O sufixo de estilo das referências vem da bíblia (seção "Estilo de render", id `referencia[_<tema>]`).
+ESTILO_TXT = "estilo.txt"   # na pasta de referências do tema: com que sufixo de render elas foram geradas
 
 
 def pasta_referencias(tema: str) -> Path:
     return REFERENCIAS if tema == "realista" else REFERENCIAS / tema
+
+
+def estilo_das_referencias(tema: str) -> str | None:
+    """Sufixo de render com que as referências atuais do tema foram geradas (gravado por --referencias)."""
+    arq = pasta_referencias(tema) / ESTILO_TXT
+    return arq.read_text(encoding="utf-8").strip() if arq.exists() else None
 EXTENSAO = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp"}
 
 
@@ -84,10 +87,10 @@ def plano_historia(roteiro: dict, destino: Path, fichas: dict[str, str]) -> tupl
     return plano, avisos
 
 
-def plano_referencias(fichas: dict[str, str], tema: str) -> list[dict]:
+def plano_referencias(fichas: dict[str, str], tema: str, estilo_referencia: str) -> list[dict]:
     refs = pasta_referencias(tema)
     return [{
-        "papel": papel, "prompt": f"{ficha}, {ESTILO_REFERENCIA[tema]}", "papeis": [],
+        "papel": papel, "prompt": f"{ficha}, {estilo_referencia}", "papeis": [],
         "pasta": refs, "nome": papel, "pronta": existente(refs, papel),
     } for papel, ficha in fichas.items()]
 
@@ -169,19 +172,28 @@ def main() -> int:
     bible = BIBLE.read_text(encoding="utf-8")
     avisos: list[str] = []
 
-    if args.referencias:
-        tema = args.tema
-        fichas = ler_fichas(bible, tema)
-        plano, proporcao, relatorio = plano_referencias(fichas, tema), "3:4", None
-        print(f"Referências de personagens ({tema}) em {pasta_referencias(tema).relative_to(RAIZ)}")
-    else:
+    tema = args.tema
+    if not args.referencias:
         pasta = args.pasta.resolve() if args.pasta else ultima_historia()
         if pasta is None or not (pasta / "roteiro.json").exists():
             print("Nenhum roteiro.json encontrado (rode a etapa 1 ou passe --pasta).", file=sys.stderr)
             return 1
         roteiro = json.loads((pasta / "roteiro.json").read_text(encoding="utf-8"))
         tema = roteiro.get("tema", "realista")
-        fichas = ler_fichas(bible, tema)
+    fichas, estilos = ler_fichas(bible, tema), ler_estilos(bible, tema)
+    if "cena" not in estilos or "referencia" not in estilos:
+        print(f"bible.md sem o estilo de render do tema {tema} (seção 'Estilo de render').", file=sys.stderr)
+        return 1
+    estilo_refs = estilo_das_referencias(tema)
+    refs_de_outro_estilo = estilo_refs != estilos["referencia"] and any(existente(pasta_referencias(tema), p) for p in fichas)
+
+    if args.referencias:
+        plano, proporcao, relatorio = plano_referencias(fichas, tema, estilos["referencia"]), "3:4", None
+        print(f"Referências de personagens ({tema}) em {pasta_referencias(tema).relative_to(RAIZ)}")
+        if refs_de_outro_estilo:
+            avisos.append(f"as referências existentes são de outro estilo de render (ou anteriores ao registro de estilo): "
+                          f"apague {pasta_referencias(tema).relative_to(RAIZ)}/* e rode de novo, senão o elenco fica misto")
+    else:
         destino = pasta / "imagens"
         plano, avisos = plano_historia(roteiro, destino, fichas)
         proporcao, relatorio = "9:16", destino / "imagens.json"
@@ -189,6 +201,13 @@ def main() -> int:
         faltam_refs = sorted({p for item in plano for p in item["papeis"] if not existente(pasta_referencias(tema), p)})
         if faltam_refs:
             avisos.append(f"sem referência para {', '.join(faltam_refs)} (rode --referencias --tema {tema}): rosto não fica fixo")
+        estilo_historia = roteiro.get("estilo_render")
+        if estilo_historia and estilo_historia != estilos["cena"]:
+            avisos.append("o roteiro foi gerado com outro sufixo de render; as imagens vão sair no estilo do roteiro, "
+                          "não no da bíblia atual (gere um roteiro novo se quiser o estilo atual)")
+        if refs_de_outro_estilo:
+            avisos.append(f"as referências em {pasta_referencias(tema).relative_to(RAIZ)}/ são de outro estilo de render "
+                          f"(ou anteriores ao registro de estilo): apague-as e rode --referencias --tema {tema} antes de gerar cenas")
 
     pendentes = [item for item in plano if not item["pronta"]]
     if args.cenas and not args.referencias:
@@ -273,6 +292,8 @@ def main() -> int:
         registros["avisos"] = avisos
         relatorio.parent.mkdir(parents=True, exist_ok=True)
         relatorio.write_text(json.dumps(registros, ensure_ascii=False, indent=2), encoding="utf-8")
+    elif geradas:
+        (pasta_referencias(tema) / ESTILO_TXT).write_text(estilos["referencia"] + "\n", encoding="utf-8")
     print(f"{geradas} imagens geradas" + (f" (~US$ {geradas * preco:.2f})" if preco else ""))
     for a in avisos:
         print(f"  AVISO: {a}")

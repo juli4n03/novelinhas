@@ -79,6 +79,9 @@ MAX_PERSONAGENS_IMAGEM = 2
 CRIANCAS = re.compile(r"\b(child|children|kid|kids|boy|boys|girl|girls|baby|toddler|teen|teenager)\b", re.I)
 POLICIA = re.compile(r"pol[ií]cia|policia|delegad|viatura|pris[aã]o|algema", re.I)
 PROVERBIO = re.compile(r"justiça (tarda|sempre|não falha)|mentira tem perna|aqui se faz", re.I)
+# O canal é animação 3D: prompt pedindo foto ou realismo sai fora da identidade visual.
+# ("photograph" sozinho fica de fora: a ficha do patriarca é um porta-retrato, "old framed photograph".)
+FOTOREALISTA = re.compile(r"photo-?realistic|realistic photo|cinematic photo|\bDSLR\b|\b35 ?mm\b|film grain", re.I)
 # Personagem citado pelo parentesco no prompt sem estar em "personagens": sai sem referência, com outro rosto.
 CITADO_SEM_FICHA = {
     "protagonista": re.compile(r"\b(his|the) wife\b|daughter-in-law|\bthe protagonist\b", re.I),
@@ -114,6 +117,13 @@ def ler_itens(bible: str, secao: str) -> dict[str, str]:
 def ler_fichas(bible: str, tema: str = "realista") -> dict[str, str]:
     """papel -> prompt visual fixo, da seção 'Fichas visuais' (ou 'Fichas visuais <tema>') da bíblia."""
     return ler_itens(bible, "Fichas visuais" if tema == "realista" else f"Fichas visuais {tema}")
+
+
+def ler_estilos(bible: str, tema: str = "realista") -> dict[str, str]:
+    """'cena' e 'referencia' -> sufixo de render do tema, da seção 'Estilo de render' da bíblia."""
+    itens = ler_itens(bible, "Estilo de render")
+    fim = "" if tema == "realista" else f"_{tema}"
+    return {chave: itens[chave + fim] for chave in ("cena", "referencia") if chave + fim in itens}
 
 
 def ler_tipos_justica(bible: str) -> list[str]:
@@ -324,7 +334,7 @@ def bloco_historico(anteriores: list[dict], tema: str = "realista") -> str:
     )
 
 
-def montar_prompt(arquetipo: str, cta: str, anteriores: list[dict]) -> str:
+def montar_prompt(arquetipo: str, cta: str, anteriores: list[dict], estilo_cena: str) -> str:
     bible = BIBLE.read_text(encoding="utf-8")
     exemplo_cta = CTA[cta].format(proxima=2)
     return f"""Você é o roteirista do canal "Histórias que Ninguém Conta".
@@ -356,8 +366,10 @@ Regras de saída:
     "prompt_imagem": prompt em INGLÊS para gerar a imagem da cena. Começa com a ficha visual
       de cada papel em "personagens", copiada EXATAMENTE da bíblia e na mesma ordem; depois o
       enquadramento do bloco (tabela "Direção de câmera"); depois a ação e o cenário; termina
-      com "vertical 9:16, cinematic realistic photo, warm natural light, no text, no logos, no signs or banners".
-      Nunca descreva no prompt um personagem com ficha de outro jeito que não a ficha.
+      EXATAMENTE com o sufixo de render `cena` da bíblia:
+      "{estilo_cena}".
+      Nunca descreva no prompt um personagem com ficha de outro jeito que não a ficha. Nunca peça
+      foto, "photorealistic" ou "realistic": o canal é animação 3D e o sufixo já define isso.
       Depois das fichas, a ação diz QUEM faz o quê ("the man throws..., while the woman in the
       light-blue blouse watches in shock"): com dois personagens, sem sujeito o modelo de imagem
       dá a ação para a pessoa errada. A expressão da ficha é só a padrão: se a cena pede outra
@@ -389,14 +401,7 @@ Regras de saída:
 """
 
 
-FINAL_PROMPT_IMAGEM = {
-    "realista": "vertical 9:16, cinematic realistic photo, warm natural light, no text, no logos, no signs or banners",
-    "frutas": "vertical 9:16, still from a high-quality 3D animated feature film, warm cinematic lighting, "
-              "no text, no logos, no signs or banners",
-}
-
-
-def montar_prompt_dialogo(arquetipo: str, anteriores: list[dict], tema: str) -> str:
+def montar_prompt_dialogo(arquetipo: str, anteriores: list[dict], tema: str, estilo_cena: str) -> str:
     bible = BIBLE.read_text(encoding="utf-8")
     secao_fichas = "Fichas visuais" if tema == "realista" else f"Fichas visuais {tema}"
     nomes = ('Os personagens são chamados pelo nome da fruta/legume da ficha ("Dona Pimenta", "Chuchu").'
@@ -430,7 +435,8 @@ Regras de saída:
 - "prompt_imagem" (INGLÊS): começa com a ficha visual de cada papel em "personagens", copiada EXATAMENTE
   da seção "{secao_fichas}" e na mesma ordem; depois o enquadramento do bloco (tabela "Direção de câmera");
   depois QUEM faz o quê e a emoção da cena (a expressão da ficha é só a padrão); depois o cenário principal
-  da história, repetido em todo prompt; termina com "{FINAL_PROMPT_IMAGEM[tema]}".
+  da história, repetido em todo prompt; termina EXATAMENTE com o sufixo de render da bíblia: "{estilo_cena}".
+  Nunca peça foto, "photorealistic" ou "realistic": o canal é animação 3D e o sufixo já define isso.
   Nenhuma imagem mostra criança. Papel, documento, carta, tela de celular ou placa: "with illegible blurred
   text" no prompt (sem isso o modelo de imagem escreve palavras reais). Documento como assunto da imagem:
   dobrado ou virado, selo em foco, nunca nome ou título escrito. Veículos: "generic, no badges, no emblems".
@@ -479,11 +485,10 @@ def gerar_com_gemini(prompt: str, modelo: str, esquema: dict) -> dict:
         raise ErroGeracao(f"JSON inválido (finish_reason={motivo}): {e}") from e
 
 
-def exemplo_dry_run(arquetipo: str, fichas: dict[str, str]) -> dict:
+def exemplo_dry_run(arquetipo: str, fichas: dict[str, str], estilo_cena: str) -> dict:
     """Roteiro com tamanho realista para testar a esteira sem gastar chamada de API."""
     prompt = (f"{fichas['protagonista']}, wide establishing shot of the setting, "
-              "standing in a small countryside kitchen, vertical 9:16, cinematic "
-              "realistic photo, warm natural light, no text, no logos")
+              f"standing in a small countryside kitchen, {estilo_cena}")
     narracoes = [
         "Era sábado de manhã e eu estava na cozinha terminando o bolo quando ela entrou sem bater, olhando tudo de cima a baixo.",
         "Ela passou o dedo na cobertura, fez cara de nojo e disse que filho dela merecia coisa melhor do que doce de pobre.",
@@ -521,9 +526,9 @@ def exemplo_dry_run(arquetipo: str, fichas: dict[str, str]) -> dict:
     }
 
 
-def exemplo_dry_run_dialogo(arquetipo: str, fichas: dict[str, str], tema: str) -> dict:
+def exemplo_dry_run_dialogo(arquetipo: str, fichas: dict[str, str], estilo_cena: str) -> dict:
     """Roteiro de diálogo de exemplo (sem API): 18 falas por parte, com plano e contraplano."""
-    fim = FINAL_PROMPT_IMAGEM[tema]
+    fim = estilo_cena
     falas = [
         ("sogra", "Comida de pobre não entra na minha mesa, querida.", "mocking, condescending"),
         ("protagonista", "Eu cozinhei pra família inteira desde as seis da manhã.", "hurt, holding back tears"),
@@ -710,8 +715,8 @@ def imagens_da_parte(p: dict) -> list[tuple[int, list[str], str]]:
     return imagens
 
 
-def validar_regras(roteiro: dict, fichas: dict[str, str], anteriores: list[dict]) -> list[str]:
-    """Regras da bíblia que dependem das fichas e do histórico."""
+def validar_regras(roteiro: dict, fichas: dict[str, str], anteriores: list[dict], estilo_cena: str = "") -> list[str]:
+    """Regras da bíblia que dependem das fichas, do estilo de render e do histórico."""
     avisos = []
     for p in roteiro["partes"]:
         for i, papeis, prompt in imagens_da_parte(p):
@@ -719,6 +724,10 @@ def validar_regras(roteiro: dict, fichas: dict[str, str], anteriores: list[dict]
             for papel in papeis:
                 if fichas.get(papel) and fichas[papel] not in prompt:
                     avisos.append(f"{onde}: prompt de imagem sem a ficha exata de '{papel}'")
+            if estilo_cena and estilo_cena not in prompt:
+                avisos.append(f"{onde}: prompt sem o sufixo de render da bíblia (estilo pode sair fora do padrão)")
+            if FOTOREALISTA.search(prompt):
+                avisos.append(f"{onde}: prompt pede '{FOTOREALISTA.search(prompt).group(0)}' (canal é animação 3D)")
             if CRIANCAS.search(prompt):
                 avisos.append(f"{onde}: imagem com criança ({CRIANCAS.search(prompt).group(0)})")
             for papel, padrao in CITADO_SEM_FICHA.items():
@@ -815,14 +824,17 @@ def main() -> int:
     modelo = args.modelo or os.environ.get("GEMINI_MODEL", "gemini-3.8-flash")
     anteriores = historias_anteriores()
     bible = BIBLE.read_text(encoding="utf-8")
-    fichas, justicas = ler_fichas(bible, args.tema), ler_tipos_justica(bible)
-    if "protagonista" not in fichas or not justicas:
-        print("bible.md sem fichas visuais ou tipos de justiça no formato `id` esperado.", file=sys.stderr)
+    fichas, justicas, estilos = ler_fichas(bible, args.tema), ler_tipos_justica(bible), ler_estilos(bible, args.tema)
+    if "protagonista" not in fichas or not justicas or "cena" not in estilos:
+        print(f"bible.md sem fichas visuais, tipos de justiça ou estilo de render de cena do tema {args.tema} "
+              "no formato `id` esperado.", file=sys.stderr)
         return 1
+    estilo_cena = estilos["cena"]
     dialogo = args.formato == "dialogo"
 
     if args.dry_run:
-        roteiro = exemplo_dry_run_dialogo(args.arquetipo, fichas, args.tema) if dialogo else exemplo_dry_run(args.arquetipo, fichas)
+        roteiro = (exemplo_dry_run_dialogo(args.arquetipo, fichas, estilo_cena) if dialogo
+                   else exemplo_dry_run(args.arquetipo, fichas, estilo_cena))
         roteiro["dry_run"] = True
     else:
         if os.environ.get("GEMINI_API_KEY", "cole_sua_chave_aqui") == "cole_sua_chave_aqui":
@@ -832,9 +844,9 @@ def main() -> int:
         print(f"Gerando com {modelo} ({args.formato}, tema {args.tema}, "
               f"{len(anteriores)} histórias anteriores no contexto)...")
         if dialogo:
-            prompt, esquema = montar_prompt_dialogo(args.arquetipo, anteriores, args.tema), montar_esquema_dialogo(list(fichas), justicas)
+            prompt, esquema = montar_prompt_dialogo(args.arquetipo, anteriores, args.tema, estilo_cena), montar_esquema_dialogo(list(fichas), justicas)
         else:
-            prompt, esquema = montar_prompt(args.arquetipo, args.cta, anteriores), montar_esquema(list(fichas), justicas)
+            prompt, esquema = montar_prompt(args.arquetipo, args.cta, anteriores, estilo_cena), montar_esquema(list(fichas), justicas)
         try:
             roteiro = gerar_com_gemini(prompt, modelo, esquema)
         except errors.APIError as e:
@@ -849,6 +861,7 @@ def main() -> int:
     roteiro["cta"] = None if dialogo else args.cta   # no diálogo o CTA é a cartela final
     roteiro["formato"] = args.formato
     roteiro["tema"] = args.tema
+    roteiro["estilo_render"] = estilo_cena   # registra com que estilo a história foi feita
     roteiro["data"] = date.today().isoformat()
 
     avisos = normalizar_partes(roteiro)
@@ -859,7 +872,7 @@ def main() -> int:
     for p in roteiro["partes"]:
         p["segmentos"] = montar_segmentos_dialogo(p) if dialogo else montar_segmentos(p, args.cta, total)
     avisos += validar_dialogo(roteiro) if dialogo else validar(roteiro)
-    avisos += validar_regras(roteiro, fichas, anteriores)
+    avisos += validar_regras(roteiro, fichas, anteriores, estilo_cena)
     avisos_sim, resumo_sim = comparar_com_anteriores(roteiro, anteriores)
     avisos += avisos_sim
     roteiro["avisos"] = avisos

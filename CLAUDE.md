@@ -10,7 +10,7 @@ Responda sempre em português do Brasil. O dono do projeto é analista de dados 
 - `README.md` — setup e comandos.
 - `output/<data>-<slug>/roteiro.json` — a história gerada. Todas as etapas seguintes leem esse arquivo; nunca regenere o roteiro para "consertar" uma etapa posterior.
   - `partes[].segmentos` é o contrato com voz e montagem: lista ordenada `{tipo, texto, cena}` (`cena: 0` = imagem própria do hook, de `prompt_imagem_hook`; cliffhanger/CTA/pergunta na última cena). Gere áudio e legendas por segmento e mostre a imagem de `cena`. No formato diálogo cada segmento é `tipo: "fala"` com `falante`, `emocao` e `cartela`; `cena` já aponta para a imagem reusada.
-  - `formato` (`narracao` | `dialogo`) e `tema` (`realista` | `frutas`) ficam no `roteiro.json`; as etapas seguintes leem de lá.
+  - `formato` (`narracao` | `dialogo`), `tema` (`realista` | `frutas`) e `estilo_render` (sufixo de render usado nos prompts) ficam no `roteiro.json`; as etapas seguintes leem de lá.
   - `correcoes` registra edições manuais de prompts feitas depois da geração (ex.: texto legível na imagem).
   - Roteiros de `--dry-run` têm `"dry_run": true` e ficam fora da comparação de similaridade.
 
@@ -19,7 +19,7 @@ Responda sempre em português do Brasil. O dono do projeto é analista de dados 
 | Etapa | Arquivo | Status |
 |---|---|---|
 | 1. Roteiro (Gemini, structured output) | `src/gerar_roteiro.py` | pronto; formatos narração e diálogo; temas realista e frutas |
-| 2. Imagens (uma por cena + hook) | `src/gerar_imagens.py` | pronto; referências realistas em `assets/personagens/`, frutas em `assets/personagens/frutas/`; confere texto legível em cada imagem |
+| 2. Imagens (uma por cena + hook) | `src/gerar_imagens.py` | pronto; referências do elenco humano em `assets/personagens/` (ainda fotorrealistas: migração 3D pendente), frutas em `assets/personagens/frutas/`; confere texto legível em cada imagem |
 | 3. Voz pt-BR | `src/gerar_voz.py` | pronto: narração com edge-tts; diálogo com Gemini TTS por personagem, cache por fala e checagem de troca de voz |
 | 4. Montagem (FFmpeg) | `src/montar_video.py` | pronto (v2, 2026-10-23): enquadramentos ~3s com close no rosto, cortes/flash, trilha por clima com ducking, efeitos, -14 LUFS, cartela final |
 | 5. Orquestrador | `src/run.py` | pronto; ordem roteiro → voz → imagens → vídeo |
@@ -33,7 +33,8 @@ Postagem nas plataformas é **manual** por decisão do dono (TikTok exige audito
 - **V1 = imagem + movimento (Ken Burns via FFmpeg)**, não vídeo gerado. Veo/Wan 2.2 ficam para a V2, quando houver tração.
 - Texto: Gemini API, free tier, modelo em `GEMINI_MODEL` (padrão `gemini-3.8-flash`; o `gemini-2.5-flash` deu 404 "no longer available to new users" em 2026-10-23). Saída sempre em JSON via `response_schema`.
 - Imagens: Gemini image (Nano Banana). **Não há free tier na API para imagem** (página oficial de preços, 2026-10-23); padrão `IMAGEM_MODEL=gemini-3.1-flash-lite-image` (~US$ 0,034/imagem 1K). Rosto fixo via imagem de referência por personagem em `assets/personagens/`. Toda chamada imprime custo e pede confirmação; nunca refaz imagem existente.
-- Fichas visuais e tipos de justiça vivem na `bible.md` no formato `` - `id` — ... `` e são lidos pelo código (enums do esquema, referências de imagem). Não duplique essas listas no código.
+- Fichas visuais, tipos de justiça e **estilo de render** vivem na `bible.md` no formato `` - `id` — ... `` e são lidos pelo código (enums do esquema, referências de imagem, sufixo dos prompts). Não duplique essas listas no código.
+- **Estilo visual: animação 3D estilizada** em todos os temas (decidido 2026-10-23, para ficar no nível dos canais de referência). Sufixos `cena`/`referencia` (elenco humano; o id do tema continua `realista` por compatibilidade) e `cena_frutas`/`referencia_frutas` na seção "Estilo de render" da `bible.md`; nunca escreva "photorealistic"/"realistic photo" em prompt. `roteiro.json` grava `estilo_render`; `estilo.txt` na pasta de referências de cada tema grava o estilo das referências; os scripts avisam quando divergem da bíblia. Movimento real (image-to-video) continua sendo V2: etapa futura `animar_cenas.py` entre imagens e montagem, com fallback para Ken Burns.
 - Voz: narração com `edge-tts` (Francisca); diálogo com Gemini TTS (`gemini-3.8-flash-tts`, free tier na chave de texto), voz por papel na seção "Vozes" da bíblia. O Gemini TTS fala devagar com emoção (~1,5–2 palavras/s) e às vezes troca o timbre entre falas: por isso o cache por fala e a checagem automática pelo Gemini.
 - Trilha: Lyria (`lyria-3.5`, ~US$ 0,08/música, sem free tier), gerada uma vez por clima (seção "Trilhas" da bíblia) e reaproveitada.
 - Formato diálogo e tema frutas foram escolhidos pelo dono em 2026-10-23 a partir de 6 vídeos de referência (`G:\Meu Drive\Projetos\Novelinhas\referencias\analises\`); estão em teste ao lado do formato narração/realista.
@@ -70,6 +71,10 @@ Postagem nas plataformas é **manual** por decisão do dono (TikTok exige audito
 
 ## Próximos passos (em ordem)
 
-1. Dono assiste às 4 histórias (3 realistas + 1 diálogo com frutas) e decide o formato principal do canal.
-2. Sons de ambiente/foley por cena (pedido recorrente nas avaliações do Gemini).
-3. Medir resultado real das postagens (retenção, comentários) antes de escalar a produção.
+1. Migrar o elenco humano para 3D: apagar `assets/personagens/*.jpg` (não a subpasta `frutas/`), rodar `--referencias` (~US$ 0,27, pede confirmação), revisar os 8 retratos (assinaturas de cor preservadas? rostos distintos? nada parecido com personagem de estúdio?), gerar 1 história nova e assistir no celular. Comandos na seção de imagens do `README.md`.
+2. Dono assiste às histórias (3 realistas + 1 diálogo com frutas + a 1ª em 3D) e decide o formato principal do canal.
+3. Postar a primeira história (CTA A, rótulo IA) e anotar views, retenção, % até o fim e comentários por parte, antes de escalar a produção.
+4. Cauda silenciosa (< 61 s): mostrar a pergunta de engajamento na tela em vez de imagem parada (conferir com a cartela final da montagem v2).
+5. `--placeholder` em `gerar_imagens.py` (imagens sólidas) para testar a montagem sem gastar; `criado_em` ISO no `roteiro.json` e ordenar o histórico por ele (mtime quebra ao copiar do Drive).
+6. Sons de ambiente/foley por cena (pedido recorrente nas avaliações do Gemini).
+7. V2 (quando houver tração ou créditos GCP): `animar_cenas.py` híbrido (hook, virada, cliffhanger) com custo impresso e confirmação.

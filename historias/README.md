@@ -81,6 +81,13 @@ python src/gerar_imagens.py                           # completa o resto (nunca 
 
 - Rosto fixo: cada personagem da cena vai junto como imagem de referência (`assets/personagens/<papel>.png`).
   Se não gostar de uma referência, apague o arquivo e rode `--referencias` de novo antes de gerar histórias.
+- Estilo de render (animação 3D estilizada desde 2026-10-23) vive na `bible.md`, seção "Estilo de render": o sufixo
+  `cena` fecha todo prompt de cena e o `referencia` fecha o das referências (tema frutas: `cena_frutas`,
+  `referencia_frutas`). `--referencias` grava `estilo.txt` na pasta de referências do tema com o sufixo usado;
+  se a bíblia mudar, o script avisa para apagar a pasta e gerar de novo (referência realista + cena 3D = elenco misto).
+- Migração do elenco humano para 3D (Mac: `rm assets/personagens/*.jpg`; Windows: `del assets\personagens\*.jpg`)
+  → `--referencias` (~US$ 0,27) → revisar os 8 retratos → roteiro novo. Histórias antigas guardam
+  `estilo_render` no `roteiro.json` (as anteriores a ele não têm o campo) e saem no estilo em que foram escritas.
 - Saída: `imagens/parte_N/cena_00.png` (hook), `cena_01.png`... e `imagens/imagens.json`.
 - Roteiros anteriores às fichas (Testamento, Laudo) funcionam, mas só a protagonista ganha rosto fixo.
 
@@ -109,7 +116,7 @@ python src/gerar_imagens.py                           # completa o resto (nunca 
 |---|---|---|
 | `--formato narracao` (padrão) | 1ª pessoa, uma narradora (edge-tts) | CTA falado; ~9 imagens por parte |
 | `--formato dialogo` | só falas, uma voz por personagem (Gemini TTS, free tier) | uma fala por cena; CTA vira cartela; plano e contraplano com reuso de imagem (~9-12 imagens por parte) |
-| `--tema realista` (padrão) | fichas "Fichas visuais" da bíblia, refs em `assets/personagens/` | |
+| `--tema realista` (padrão) | fichas "Fichas visuais" da bíblia, refs em `assets/personagens/` | elenco humano em 3D estilizado (o id ficou `realista` por compatibilidade) |
 | `--tema frutas` | fichas "Fichas visuais frutas" (Chuchu, Dona Pimenta...), refs em `assets/personagens/frutas/` | elenco fixo, nomes de fruta |
 
 ```powershell
