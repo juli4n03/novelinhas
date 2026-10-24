@@ -8,6 +8,8 @@ Responda sempre em português do Brasil. O dono do projeto é analista de dados 
 
 - `bible.md` — regras editoriais do canal (protagonista, arquétipos, estrutura por tempo, hooks, CTA, identidade visual, proibições). **Leia antes de mexer em qualquer prompt.** Mudanças editoriais vão em `bible.md`, nunca hardcoded no código.
 - `README.md` — setup e comandos.
+- `docs/historico.md` — o que mudou por data e PR, histórias feitas e gasto. Acrescente uma entrada ao fechar um trabalho.
+- `docs/movimento-nas-cenas.md` (plano e resultado da animação) e `docs/alternativas-de-video.md` (preços e opções pesquisadas).
 - `output/<data>-<slug>/roteiro.json` — a história gerada. Todas as etapas seguintes leem esse arquivo; nunca regenere o roteiro para "consertar" uma etapa posterior.
   - `partes[].segmentos` é o contrato com voz e montagem: lista ordenada `{tipo, texto, cena}` (`cena: 0` = imagem própria do hook, de `prompt_imagem_hook`; cliffhanger/CTA/pergunta na última cena). Gere áudio e legendas por segmento e mostre a imagem de `cena`. No formato diálogo cada segmento é `tipo: "fala"` com `falante`, `emocao` e `cartela`; `cena` já aponta para a imagem reusada.
   - `formato` (`narracao` | `dialogo`), `tema` (`realista` | `frutas`) e `estilo_render` (sufixo de render usado nos prompts) ficam no `roteiro.json`; as etapas seguintes leem de lá.
@@ -25,7 +27,7 @@ Responda sempre em português do Brasil. O dono do projeto é analista de dados 
 | 4. Montagem (FFmpeg) | `src/montar_video.py` | pronto (v2, 2026-10-23): enquadramentos ~3s com close no rosto, cortes/flash, trilha por clima com ducking, efeitos, -14 LUFS, cartela final; usa `clipes/` quando existe (Ken Burns no resto) |
 | 5. Orquestrador | `src/run.py` | pronto; ordem roteiro → voz → imagens → [animar, com `--animar`] → vídeo |
 | 6. Trilhas | `src/gerar_trilhas.py` | 3 trilhas Lyria em `assets/trilha/` (tristeza, tensão, redenção) |
-| 7. Upload para Drive | — | manual (cópia de `output/<história>/` para o Drive) |
+| 7. Upload para Drive | — | manual (cópia de `output/<história>/` para o Drive); vídeos para o dono assistir vão também em `Novelinhas/validacao/<história>/` (LEIAME com checklist e coluna "Aprovado?") |
 
 Postagem nas plataformas é **manual** por decisão do dono (TikTok exige auditoria de app para postar público via API). Não implemente upload automático sem ser pedido.
 
@@ -75,10 +77,12 @@ Postagem nas plataformas é **manual** por decisão do dono (TikTok exige audito
 
 ## Próximos passos (em ordem)
 
-1. Migrar o elenco humano para 3D: apagar `assets/personagens/*.jpg` (não a subpasta `frutas/`), rodar `--referencias` (~US$ 0,27, pede confirmação), revisar os 8 retratos (assinaturas de cor preservadas? rostos distintos? nada parecido com personagem de estúdio?), gerar 1 história nova e assistir no celular. Comandos na seção de imagens do `README.md`.
-2. Dono assiste às histórias (3 realistas + 1 diálogo com frutas + a 1ª em 3D) e decide o formato principal do canal.
-3. Postar a primeira história (CTA A, rótulo IA) e anotar views, retenção, % até o fim e comentários por parte, antes de escalar a produção.
-4. Cauda silenciosa (< 61 s): mostrar a pergunta de engajamento na tela em vez de imagem parada (conferir com a cartela final da montagem v2).
-5. `--placeholder` em `gerar_imagens.py` (imagens sólidas) para testar a montagem sem gastar; `criado_em` ISO no `roteiro.json` e ordenar o histórico por ele (mtime quebra ao copiar do Drive).
-6. Sons de ambiente/foley por cena (pedido recorrente nas avaliações do Gemini).
-7. Animação: assistir à fazenda animada (híbrido, ~US$ 8 de clipes aproveitados) e decidir entre híbrido, tudo animado (~US$ 25/história) ou alternativas mais baratas (Wan i2v-flash ~US$ 0,015–0,025/s, outra conta). Lip-sync (InfiniteTalk) só se o formato diálogo for o escolhido.
+1. Testar o **Wan i2v-flash** (Alibaba Model Studio, \~US$ 0,015–0,025/s) como alternativa barata ao Omni na fazenda (hook, virada e cena final), comparar lado a lado e, se servir, tornar o modelo configurável em `animar_cenas.py`. Pedido do dono em 2026-10-24.
+2. Terminar a voz de `2026-10-24-o-golpe-da-falsa-gravidez` (cota do TTS zerada; as 34 imagens e as falas 1–6 estão prontas) e decidir se ela também ganha animação.
+3. Migrar o elenco humano para 3D: apagar `assets/personagens/*.jpg` (não a subpasta `frutas/`), rodar `--referencias` (~US$ 0,27, pede confirmação), revisar os 8 retratos (assinaturas de cor preservadas? rostos distintos? nada parecido com personagem de estúdio?), gerar 1 história nova e assistir no celular. Comandos na seção de imagens do `README.md`.
+4. Dono assiste às histórias em `validacao/` e decide o formato principal do canal. A fazenda animada (narração, frutas 3D, híbrido) foi aprovada em 2026-10-24.
+5. Postar a primeira história (CTA A, rótulo IA) e anotar views, retenção, % até o fim e comentários por parte, antes de escalar a produção.
+6. Cauda silenciosa (< 61 s): mostrar a pergunta de engajamento na tela em vez de imagem parada (conferir com a cartela final da montagem v2).
+7. `--placeholder` em `gerar_imagens.py` (imagens sólidas) para testar a montagem sem gastar; `criado_em` ISO no `roteiro.json` e ordenar o histórico por ele (mtime quebra ao copiar do Drive).
+8. Sons de ambiente/foley por cena (pedido recorrente nas avaliações do Gemini).
+9. Animação: decidir entre híbrido (\~US$ 8–9/história com Omni) e tudo animado (\~US$ 25), conforme o teste do Wan. Lip-sync (InfiniteTalk) só se o formato diálogo for o escolhido.
