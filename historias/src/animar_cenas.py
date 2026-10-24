@@ -158,7 +158,8 @@ def gerar_omni(cliente, modelo: str, imagem: Path, prompt: str) -> tuple[bytes, 
 
 def url_wan() -> str:
     if os.environ.get("DASHSCOPE_BASE_URL"):
-        return os.environ["DASHSCOPE_BASE_URL"].rstrip("/")
+        # o console mostra o endereço com /api/v1 no fim; os caminhos daqui já começam com /api/v1
+        return os.environ["DASHSCOPE_BASE_URL"].rstrip("/").removesuffix("/api/v1")
     workspace = os.environ.get("DASHSCOPE_WORKSPACE")
     return f"https://{workspace}.ap-southeast-1.maas.aliyuncs.com" if workspace else URL_WAN_PADRAO
 

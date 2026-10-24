@@ -139,6 +139,11 @@ python src/montar_video.py --pasta output/<data>-<slug> --clipes clipes_wan --sa
 ```
 
 - A chamada é assíncrona: cria a tarefa, consulta a cada 15 s e baixa o MP4 (o link vale 24 h).
+- `DASHSCOPE_BASE_URL` pode ir como o console mostra (`https://dashscope-intl.aliyuncs.com/api/v1`): o `/api/v1`
+  final é ignorado.
+- `403 AccessDenied.Unpurchased` ("Access to model denied"): a chave vale, mas o modelo não está liberado na conta.
+  No console do Model Studio (Singapura), ative o serviço (pagamento por uso, com meio de pagamento cadastrado) e
+  confira se o `wan2.6-i2v-flash` aparece liberado na lista de modelos.
 - O Wan aceita prompt negativo: itens `negativo` e `negativo_frutas` da seção "Movimento por bloco" da bíblia.
 - `VIDEO_MODEL=wan2.6-i2v-flash` no `.env` troca o padrão de vez (inclusive no `run.py --animar`).
 
