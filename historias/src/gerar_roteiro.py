@@ -114,9 +114,13 @@ def ler_itens(bible: str, secao: str) -> dict[str, str]:
     return dict(re.findall(r'^- `(\w+)` — [^\n]+?:\s*\n\s+"([^"]+)"', secao_bible(bible, secao), re.M))
 
 
+def secao_fichas(tema: str = "realista") -> str:
+    return "Fichas visuais" if tema == "realista" else f"Fichas visuais {tema}"
+
+
 def ler_fichas(bible: str, tema: str = "realista") -> dict[str, str]:
     """papel -> prompt visual fixo, da seção 'Fichas visuais' (ou 'Fichas visuais <tema>') da bíblia."""
-    return ler_itens(bible, "Fichas visuais" if tema == "realista" else f"Fichas visuais {tema}")
+    return ler_itens(bible, secao_fichas(tema))
 
 
 def ler_estilos(bible: str, tema: str = "realista") -> dict[str, str]:
@@ -334,7 +338,12 @@ def bloco_historico(anteriores: list[dict], tema: str = "realista") -> str:
     )
 
 
-def montar_prompt(arquetipo: str, cta: str, anteriores: list[dict], estilo_cena: str) -> str:
+def regra_nomes(tema: str) -> str:
+    return ('Os personagens são chamados pelo nome da fruta/legume da ficha ("Dona Pimenta", "Chuchu").'
+            if tema == "frutas" else "Nomes de personagens brasileiros comuns.")
+
+
+def montar_prompt(arquetipo: str, cta: str, anteriores: list[dict], estilo_cena: str, tema: str = "realista") -> str:
     bible = BIBLE.read_text(encoding="utf-8")
     exemplo_cta = CTA[cta].format(proxima=2)
     return f"""Você é o roteirista do canal "Histórias que Ninguém Conta".
@@ -343,8 +352,9 @@ Siga rigorosamente a bíblia do canal abaixo. Ela não é sugestão, é regra.
 === BÍBLIA DO CANAL ===
 {bible}
 === FIM DA BÍBLIA ===
-{bloco_historico(anteriores)}
-TAREFA: escreva UMA história original do arquétipo "{ARQUETIPOS[arquetipo]}", em {TOTAL_PARTES} partes.
+{bloco_historico(anteriores, tema)}
+TAREFA: escreva UMA história original do arquétipo "{ARQUETIPOS[arquetipo]}", em {TOTAL_PARTES} partes,
+com as fichas da seção "{secao_fichas(tema)}".
 
 Regras de saída:
 - Narração em primeira pessoa ("eu"), português do Brasil, frases curtas.
@@ -364,7 +374,7 @@ Regras de saída:
       separados por vírgula, no máximo {MAX_PERSONAGENS_IMAGEM}; texto vazio quando a imagem mostra
       só objeto ou cenário. Nunca nomes de pessoas aqui, só os ids das fichas,
     "prompt_imagem": prompt em INGLÊS para gerar a imagem da cena. Começa com a ficha visual
-      de cada papel em "personagens", copiada EXATAMENTE da bíblia e na mesma ordem; depois o
+      de cada papel em "personagens", copiada EXATAMENTE da seção "{secao_fichas(tema)}" da bíblia e na mesma ordem; depois o
       enquadramento do bloco (tabela "Direção de câmera"); depois a ação e o cenário; termina
       EXATAMENTE com o sufixo de render `cena` da bíblia:
       "{estilo_cena}".
@@ -397,15 +407,12 @@ Regras de saída:
 - "hashtags": 5 a 8 hashtags em pt-BR, sem o símbolo #.
 - NÃO inclua o CTA dentro da narração. Depois do cliffhanger o código acrescenta
   "{exemplo_cta}" e a pergunta de engajamento; na última parte, "{FECHAMENTO}".
-- Nomes de personagens brasileiros comuns. Nada de marcas, famosos ou novelas reais.
+- {regra_nomes(tema)} Nada de marcas, famosos ou novelas reais.
 """
 
 
 def montar_prompt_dialogo(arquetipo: str, anteriores: list[dict], tema: str, estilo_cena: str) -> str:
     bible = BIBLE.read_text(encoding="utf-8")
-    secao_fichas = "Fichas visuais" if tema == "realista" else f"Fichas visuais {tema}"
-    nomes = ('Os personagens são chamados pelo nome da fruta/legume da ficha ("Dona Pimenta", "Chuchu").'
-             if tema == "frutas" else "Nomes de personagens brasileiros comuns.")
     return f"""Você é o roteirista do canal "Histórias que Ninguém Conta".
 Siga rigorosamente a bíblia do canal abaixo. Ela não é sugestão, é regra.
 
@@ -414,7 +421,7 @@ Siga rigorosamente a bíblia do canal abaixo. Ela não é sugestão, é regra.
 === FIM DA BÍBLIA ===
 {bloco_historico(anteriores, tema)}
 TAREFA: escreva UMA história original do arquétipo "{ARQUETIPOS[arquetipo]}", em {TOTAL_PARTES} partes,
-no FORMATO DIÁLOGO da bíblia (sem narradora) e com as fichas da seção "{secao_fichas}".
+no FORMATO DIÁLOGO da bíblia (sem narradora) e com as fichas da seção "{secao_fichas(tema)}".
 
 Regras de saída:
 - Cada cena é UMA fala: "falante" (papel da ficha ou "figurante"), "fala" (português do Brasil coloquial,
@@ -433,7 +440,7 @@ Regras de saída:
   Mire em 9 a 12 imagens novas por parte.
 - "personagens": ids das fichas que APARECEM na imagem, separados por vírgula, no máximo {MAX_PERSONAGENS_IMAGEM}.
 - "prompt_imagem" (INGLÊS): começa com a ficha visual de cada papel em "personagens", copiada EXATAMENTE
-  da seção "{secao_fichas}" e na mesma ordem; depois o enquadramento do bloco (tabela "Direção de câmera");
+  da seção "{secao_fichas(tema)}" e na mesma ordem; depois o enquadramento do bloco (tabela "Direção de câmera");
   depois QUEM faz o quê e a emoção da cena (a expressão da ficha é só a padrão); depois o cenário principal
   da história, repetido em todo prompt; termina EXATAMENTE com o sufixo de render da bíblia: "{estilo_cena}".
   Nunca peça foto, "photorealistic" ou "realistic": o canal é animação 3D e o sufixo já define isso.
@@ -449,7 +456,7 @@ Regras de saída:
   ou no choque do antagonista. Ninguém fala CTA ("parte 2 no perfil"): isso vai na cartela, pelo código.
 - "pergunta_engajamento": pergunta de opinião curta para os comentários (vai na legenda do post).
 - "legenda_post": texto da descrição do post (1 a 2 linhas), sem hashtags. "hashtags": 5 a 8, sem #.
-- {nomes} Nada de marcas, famosos ou novelas reais.
+- {regra_nomes(tema)} Nada de marcas, famosos ou novelas reais.
 """
 
 
@@ -846,7 +853,7 @@ def main() -> int:
         if dialogo:
             prompt, esquema = montar_prompt_dialogo(args.arquetipo, anteriores, args.tema, estilo_cena), montar_esquema_dialogo(list(fichas), justicas)
         else:
-            prompt, esquema = montar_prompt(args.arquetipo, args.cta, anteriores, estilo_cena), montar_esquema(list(fichas), justicas)
+            prompt, esquema = montar_prompt(args.arquetipo, args.cta, anteriores, estilo_cena, args.tema), montar_esquema(list(fichas), justicas)
         try:
             roteiro = gerar_com_gemini(prompt, modelo, esquema)
         except errors.APIError as e:
