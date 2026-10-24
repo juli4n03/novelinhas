@@ -43,6 +43,7 @@ TENTATIVAS = 3
 MODELO_TTS = "gemini-3.8-flash-tts"   # free tier na chave de texto (página de preços, 2026-10-23)
 PAUSA_ENTRE_FALAS = 0.15              # s de silêncio na troca de turno
 ANCORA_VOZ = "keep exactly the same voice, gender and timbre this character always has"
+TIMEOUT_API_MS = 120_000              # sem timeout, uma conexão derrubada pelo servidor trava a esteira (2026-10-24)
 RODADAS_CHECAGEM = 2                  # quantas vezes refazer falas com voz trocada
 PALAVRAS_POR_SEGUNDO_DIALOGO = 1.5    # Gemini TTS com emoção, medido em 2026-10-23 (1,3-1,4 em falas dramáticas)
 TAG_VOCAL = re.compile(r"<[^>]+>")    # <sigh>, <gasp>... vão para o TTS, não para a legenda
@@ -101,6 +102,7 @@ async def gerar_parte(parte: dict, voz: str, velocidade: str) -> tuple[bytes, di
 
 def sintetizar_gemini(cliente, texto: str, voz: str, estilo: str) -> tuple[bytes, int]:
     """Uma fala -> (PCM 16 bits mono, taxa). Gemini TTS usa a Interactions API e devolve WAV."""
+    import httpx
     from google.genai import errors
 
     for tentativa in range(1, TENTATIVAS_API + 1):
@@ -123,6 +125,12 @@ def sintetizar_gemini(cliente, texto: str, voz: str, estilo: str) -> tuple[bytes
                 raise
             espera = 20 * tentativa
             print(f"    TTS respondeu {e.code}; nova tentativa em {espera}s...", flush=True)
+            time.sleep(espera)
+        except httpx.TransportError as e:   # timeout ou conexão caída: vale tentar de novo
+            if tentativa == TENTATIVAS_API:
+                raise
+            espera = 20 * tentativa
+            print(f"    TTS sem resposta ({type(e).__name__}); nova tentativa em {espera}s...", flush=True)
             time.sleep(espera)
     with wave.open(io.BytesIO(base64.b64decode(r.output_audio.data))) as w:
         return w.readframes(w.getnframes()), w.getframerate()
@@ -269,7 +277,6 @@ def main() -> int:
     if destino.exists() and not args.sobrescrever and not args.partes:
         print(f"{pasta.name}/voz já existe; use --sobrescrever (ou --partes N) para refazer.", file=sys.stderr)
         return 1
-    destino.mkdir(exist_ok=True)
     # --partes: refaz só essas partes e mantém as outras do tempos.json (ex.: a voz "escorregou" numa fala)
     anteriores = {}
     if args.partes and (destino / "tempos.json").exists():
@@ -278,15 +285,16 @@ def main() -> int:
     cliente = ffmpeg = None
     if dialogo:
         from google import genai
-        from montar_video import achar_ffmpeg
+        from montar_video import INSTALAR_FFMPEG, achar_ffmpeg
 
         ffmpeg = achar_ffmpeg()
         if not ffmpeg:
-            print("ffmpeg não encontrado (winget install Gyan.FFmpeg).", file=sys.stderr)
+            print(INSTALAR_FFMPEG, file=sys.stderr)
             return 1
-        cliente = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
+        cliente = genai.Client(api_key=os.environ["GEMINI_API_KEY"], http_options={"timeout": TIMEOUT_API_MS})
         elenco = "; ".join(f"{p['nome']} ({p['papel']}, voz {vozes.get(p['papel'], vozes.get('figurante'))})"
                            for p in roteiro.get("personagens", []))
+    destino.mkdir(exist_ok=True)   # só depois das checagens: pasta vazia bloquearia a próxima rodada
     tempos = {"voz": "gemini-tts" if dialogo else voz, "velocidade": None if dialogo else velocidade,
               "vozes": vozes or None, "data": date.today().isoformat(), "partes": [], "avisos": []}
     for p in roteiro["partes"]:

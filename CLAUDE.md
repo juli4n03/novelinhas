@@ -49,7 +49,7 @@ Postagem nas plataformas é **manual** por decisão do dono (TikTok exige audito
 - Python 3.11+, um script por etapa em `src/`, cada um com `argparse` e `--dry-run` que não chama API.
 - Cada etapa lê e escreve dentro de `output/<slug>/`; nunca sobrescreva artefatos de outra etapa.
 - Chaves só em `.env` (gitignored). Nunca escreva uma chave em código, log, commit ou mensagem.
-- O dono usa Windows e macOS. No Mac o Drive fica em `~/Library/CloudStorage/GoogleDrive-<conta>/Meu Drive/` (no Windows, `G:\Meu Drive\`); ffmpeg via `brew install ffmpeg`.
+- O dono usa Windows e macOS. No Mac o Drive fica em `~/Library/CloudStorage/GoogleDrive-<conta>/Meu Drive/` (no Windows, `G:\Meu Drive\`); ffmpeg via `brew install ffmpeg`; sem Homebrew, o build estático arm64 assinado de ffmpeg.martin-riedl.de (`ffmpeg` + `ffprobe`) em `~/.local/bin` funciona (é o que está no Mac desde 2026-10-24).
 - `output/` é gitignored; resultados vão para o Drive: `G:\Meu Drive\Projetos\Novelinhas\historias\<data>-<slug>\` (cópia da pasta inteira; `video/` tem o que se posta). O `LEIAME.md` de lá lista as histórias prontas e o status de postagem — atualize ao subir uma história nova. Nunca coloque o repositório git dentro do G:.
 - Código: GitHub `juli4n03/novelinhas` (privado). Commits em português, no imperativo.
 - Prompts de imagem são em inglês; tudo que o público vê (narração, legendas, hashtags) é em pt-BR.
