@@ -101,6 +101,12 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
 
 
+# Mensagem de ffmpeg ausente, com o instalador de cada sistema.
+INSTALAR_FFMPEG = ("ffmpeg não encontrado. Instale com: "
+                   + ("winget install Gyan.FFmpeg" if sys.platform == "win32" else "brew install ffmpeg")
+                   + " (ou defina FFMPEG no ambiente).")
+
+
 def achar_ffmpeg() -> str | None:
     """PATH, variável FFMPEG ou a pasta do winget (o PATH de terminais abertos antes da instalação não muda)."""
     candidatos = [os.environ.get("FFMPEG"), shutil.which("ffmpeg")]
@@ -522,8 +528,7 @@ def main() -> int:
 
     ffmpeg = achar_ffmpeg()
     if not ffmpeg:
-        print("ffmpeg não encontrado. Instale com: winget install Gyan.FFmpeg (ou defina FFMPEG no ambiente).",
-              file=sys.stderr)
+        print(INSTALAR_FFMPEG, file=sys.stderr)
         return 1
     garantir_sfx(ffmpeg)
     destino = pasta / "video"
