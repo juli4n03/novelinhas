@@ -33,8 +33,8 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from gerar_roteiro import (
-    BIBLE, MAX_SEGUNDOS, MAX_SEGUNDOS_HOOK, MIN_SEGUNDOS, PALAVRAS_POR_SEGUNDO, RAIZ, TENTATIVAS_API,
-    contar_palavras, erro_transitorio, ler_itens, ultima_historia,
+    BIBLE, HTTP_INTERACTIONS, MAX_SEGUNDOS, MAX_SEGUNDOS_HOOK, MIN_SEGUNDOS, PALAVRAS_POR_SEGUNDO, RAIZ, TENTATIVAS_API,
+    codigo_http, contar_palavras, cota_diaria_esgotada, erro_transitorio, ler_itens, ultima_historia,
 )
 
 VOZ_PADRAO = "pt-BR-FranciscaNeural"
@@ -43,7 +43,6 @@ TENTATIVAS = 3
 MODELO_TTS = "gemini-3.8-flash-tts"   # free tier na chave de texto (página de preços, 2026-10-23)
 PAUSA_ENTRE_FALAS = 0.15              # s de silêncio na troca de turno
 ANCORA_VOZ = "keep exactly the same voice, gender and timbre this character always has"
-TIMEOUT_API_MS = 120_000              # sem timeout, uma conexão derrubada pelo servidor trava a esteira (2026-10-24)
 RODADAS_CHECAGEM = 2                  # quantas vezes refazer falas com voz trocada
 PALAVRAS_POR_SEGUNDO_DIALOGO = 1.5    # Gemini TTS com emoção, medido em 2026-10-23 (1,3-1,4 em falas dramáticas)
 TAG_VOCAL = re.compile(r"<[^>]+>")    # <sigh>, <gasp>... vão para o TTS, não para a legenda
@@ -103,7 +102,6 @@ async def gerar_parte(parte: dict, voz: str, velocidade: str) -> tuple[bytes, di
 def sintetizar_gemini(cliente, texto: str, voz: str, estilo: str) -> tuple[bytes, int]:
     """Uma fala -> (PCM 16 bits mono, taxa). Gemini TTS usa a Interactions API e devolve WAV."""
     import httpx
-    from google.genai import errors
 
     for tentativa in range(1, TENTATIVAS_API + 1):
         try:
@@ -120,17 +118,17 @@ def sintetizar_gemini(cliente, texto: str, voz: str, estilo: str) -> tuple[bytes
                 generation_config={"speech_config": [{"voice": voz}]},
             )
             break
-        except errors.APIError as e:
-            if not erro_transitorio(e) or tentativa == TENTATIVAS_API:
-                raise
-            espera = 20 * tentativa
-            print(f"    TTS respondeu {e.code}; nova tentativa em {espera}s...", flush=True)
-            time.sleep(espera)
         except httpx.TransportError as e:   # timeout ou conexão caída: vale tentar de novo
             if tentativa == TENTATIVAS_API:
                 raise
             espera = 20 * tentativa
             print(f"    TTS sem resposta ({type(e).__name__}); nova tentativa em {espera}s...", flush=True)
+            time.sleep(espera)
+        except Exception as e:   # erros da Interactions API não herdam de google.genai.errors.APIError
+            if codigo_http(e) is None or not erro_transitorio(e) or tentativa == TENTATIVAS_API:
+                raise
+            espera = 20 * tentativa
+            print(f"    TTS respondeu {codigo_http(e)}; nova tentativa em {espera}s...", flush=True)
             time.sleep(espera)
     with wave.open(io.BytesIO(base64.b64decode(r.output_audio.data))) as w:
         return w.readframes(w.getnframes()), w.getframerate()
@@ -291,7 +289,7 @@ def main() -> int:
         if not ffmpeg:
             print(INSTALAR_FFMPEG, file=sys.stderr)
             return 1
-        cliente = genai.Client(api_key=os.environ["GEMINI_API_KEY"], http_options={"timeout": TIMEOUT_API_MS})
+        cliente = genai.Client(api_key=os.environ["GEMINI_API_KEY"], http_options=HTTP_INTERACTIONS)
         elenco = "; ".join(f"{p['nome']} ({p['papel']}, voz {vozes.get(p['papel'], vozes.get('figurante'))})"
                            for p in roteiro.get("personagens", []))
     destino.mkdir(exist_ok=True)   # só depois das checagens: pasta vazia bloquearia a próxima rodada
@@ -303,7 +301,16 @@ def main() -> int:
             continue
         print(f"  Parte {p['numero']}: sintetizando {len(p['segmentos'])} segmentos...", flush=True)
         if dialogo:
-            info = gerar_parte_dialogo(cliente, ffmpeg, p, vozes, destino)
+            try:
+                info = gerar_parte_dialogo(cliente, ffmpeg, p, vozes, destino)
+            except Exception as e:
+                if not cota_diaria_esgotada(e):
+                    raise
+                espera = re.search(r"retry in ([\dhms.]+)", str(e))
+                print(f"Cota diária do Gemini TTS esgotada ({MODELO_TTS}); tente de novo "
+                      f"{'em ' + espera.group(1) if espera else 'amanhã'}. As falas prontas ficam no cache "
+                      "(voz/falas/): rode de novo com --sobrescrever para continuar de onde parou.", file=sys.stderr)
+                return 1
             for rodada in range(RODADAS_CHECAGEM if not args.sem_checagem else 0):
                 ruins = falas_com_voz_trocada(cliente, destino / f"parte_{p['numero']}.mp3", info, elenco)
                 if not ruins:

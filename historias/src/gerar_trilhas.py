@@ -21,7 +21,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from gerar_roteiro import BIBLE, RAIZ, TENTATIVAS_API, erro_transitorio, ler_itens
+from gerar_roteiro import BIBLE, HTTP_INTERACTIONS, RAIZ, TENTATIVAS_API, codigo_http, erro_transitorio, ler_itens
 
 PASTA = RAIZ / "assets" / "trilha"
 MODELO = "lyria-3.5"
@@ -61,9 +61,8 @@ def main() -> int:
             return 0
 
     from google import genai
-    from google.genai import errors
 
-    cliente = genai.Client(api_key=chave)
+    cliente = genai.Client(api_key=chave, http_options=HTTP_INTERACTIONS)
     PASTA.mkdir(parents=True, exist_ok=True)
     for k, prompt in faltam.items():
         print(f"  {k}...", flush=True)
@@ -72,9 +71,11 @@ def main() -> int:
                 # Lyria usa a Interactions API (não generate_content); o padrão de saída é MP3 44,1 kHz estéreo.
                 resultado = cliente.interactions.create(model=MODELO, input=prompt)
                 break
-            except errors.APIError as e:
+            except Exception as e:   # erros da Interactions API não herdam de google.genai.errors.APIError
+                if codigo_http(e) is None:
+                    raise
                 if not erro_transitorio(e) or tentativa == TENTATIVAS_API:
-                    print(f"Erro da API ({e.code} {e.status}): {e.message}", file=sys.stderr)
+                    print(f"Erro da API ({codigo_http(e)}): {getattr(e, 'message', None) or e}", file=sys.stderr)
                     return 1
                 time.sleep(30 * tentativa)
         audio = resultado.output_audio
