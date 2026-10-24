@@ -1,32 +1,37 @@
 """
 Etapa 2b da esteira (opcional, paga): anima cenas com image-to-video.
 
-A imagem pronta da cena (etapa 2) vira o primeiro quadro de um clipe em que os personagens se mexem; o rosto
-continua o da referência. O prompt é a descrição da cena (prompt_imagem do roteiro) mais a direção de movimento
-do bloco (seção "Movimento por bloco" da bíblia). A voz é a nossa: a montagem descarta qualquer som do clipe e
-usa o clipe quando ele existe (Ken Burns quando não).
+A imagem pronta da cena (etapa 2) vira o primeiro quadro de um clipe CURTO em que os personagens se mexem; o rosto
+continua o da referência. O prompt é a descrição da cena (prompt_imagem do roteiro) mais a direção de movimento do
+bloco (seção "Movimento por bloco" da bíblia). A voz é a nossa: a montagem descarta o som do clipe e, se a cena
+ficar mais tempo na tela que o clipe, segura o último quadro sob o mesmo Ken Burns das imagens.
 
-Modelo escolhido por --modelo ou VIDEO_MODEL no .env (padrão: vidu/viduq2-pro-fast_img2video):
-    vidu/viduq2-pro-fast_img2video   Alibaba Model Studio, Singapura (DASHSCOPE_API_KEY); clipe do tamanho da cena
-                                     na tela (1-10 s), 720p, sem marca d'água; US$ 0,016/s. A imagem vai por upload
-                                     temporário do Model Studio (oss://, apagado em 48 h)
-    wan2.6-i2v-flash                 Model Studio; clipe mudo de 2-15 s; US$ 0,025/s em 720p (não liberado em
-                                     Singapura na conta do dono, 2026-10-24)
-    wan2.2-i2v-flash                 Model Studio; clipe fixo de 5 s; US$ 0,036/s em 720p
-    gemini-omni-1.1-flash            Gemini API (chave de imagem); clipe sempre ~10 s; ~US$ 1,02 por clipe 720p
+O custo cai gerando menos segundos: clipe = min(tempo da cena na tela, ANIMAR_MAX_SEG [5 s]), arredondado para a
+menor duração que o modelo aceita e que cubra esse alvo. Com --boomerang, cenas de bloco escalada/contexto usam um
+clipe de metade do tempo tocado em vai-e-volta (ex.: 4 s cobrem 8 s de tela sem custo extra).
+
+Fornecedor e modelo (.env ou flags):
+    ANIMAR_PROVIDER=veo         padrão; Gemini API (GEMINI_API_KEY_IMAGEM); ANIMAR_MODEL padrão
+                                veo-3.1-lite-generate-preview: 4, 6 ou 8 s, 720p 9:16, US$ 0,05/s; áudio sempre
+                                ligado (a montagem descarta)
+    ANIMAR_PROVIDER=dashscope   Alibaba Model Studio, Singapura (DASHSCOPE_API_KEY); ANIMAR_MODEL padrão
+                                vidu/viduq2-pro-fast_img2video (1-10 s, US$ 0,016/s; também wan2.6/2.2-i2v-flash).
+                                Em espera: a conta ainda dá 403 AccessDenied.Unpurchased em todo modelo de vídeo
+    ANIMAR_PROVIDER=omni        gemini-omni-1.1-flash; clipe sempre ~10 s, ~US$ 1,02 cada (usado na fazenda)
 
 Uso:
-    python src/animar_cenas.py --dry-run                       # plano e custo (modo híbrido) da história mais recente
-    python src/animar_cenas.py --pasta output/<data>-<slug>    # hook + virada + cena final de cada parte
-    python src/animar_cenas.py --modo tudo --dry-run           # todas as cenas com personagem
-    python src/animar_cenas.py --cenas 1:0 2:4 --sim           # só estas (PARTE:CENA; cena 0 = hook)
-    python src/animar_cenas.py --modelo gemini-omni-1.1-flash --saida clipes_omni   # outro modelo, outra pasta
+    python src/animar_cenas.py --dry-run                       # plano, custo do modo escolhido e tabela por modo
+    python src/animar_cenas.py --pasta output/<data>-<slug>    # híbrido: hook + virada + cliffhanger de cada parte
+    python src/animar_cenas.py --modo tudo --boomerang         # todas as cenas com personagem, menos as de contexto
+    python src/animar_cenas.py --cenas 1:0 --sim               # só estas (PARTE:CENA; cena 0 = hook)
+    python src/animar_cenas.py --provedor omni --saida clipes_omni   # outro fornecedor, outra pasta
 
 Saída (dentro da pasta da história; --saida troca "clipes"):
-    clipes/parte_N/cena_XX.mp4   -> clipe 9:16 720p
-    clipes/clipes.json           -> prompt, modelo, duração e custo de cada clipe
+    clipes/parte_N/cena_XX.mp4            -> clipe 9:16 (com --boomerang, já em vai-e-volta)
+    clipes/parte_N/cena_XX_original.mp4   -> o clipe como veio da API, quando houve vai-e-volta
+    clipes/clipes.json                    -> modelo, duração pedida, duração real, custo de cada clipe
 
-Custa dinheiro: o custo estimado é impresso e confirmado antes de qualquer chamada.
+Custa dinheiro: o custo estimado é impresso e confirmado antes de qualquer chamada (--sim pula a pergunta).
 Clipes que já existem nunca são refeitos; para refazer um, apague o arquivo.
 """
 
@@ -35,6 +40,7 @@ import base64
 import json
 import math
 import os
+import subprocess
 import sys
 import time
 from datetime import date
@@ -47,12 +53,27 @@ from gerar_roteiro import (
     BIBLE, HTTP_INTERACTIONS, RAIZ, TENTATIVAS_API, codigo_http, erro_transitorio, imagens_da_parte, ler_itens,
     ultima_historia,
 )
+from montar_video import achar_ffmpeg, duracao_midia
 
-MODELO_PADRAO = "vidu/viduq2-pro-fast_img2video"   # Model Studio, Singapura (escolha do dono, 2026-10-24)
+PROVEDORES = ["veo", "dashscope", "omni"]
+PROVEDOR_PADRAO = "veo"   # decisão do dono, 2026-10-24: Alibaba em espera
+MODELO_PADRAO = {"veo": "veo-3.1-lite-generate-preview", "dashscope": "vidu/viduq2-pro-fast_img2video",
+                 "omni": "gemini-omni-1.1-flash"}
+MAX_SEG_PADRAO = 5          # ANIMAR_MAX_SEG: teto do clipe pedido, em segundos
+BLOCOS_BOOMERANG = {"escalada", "contexto"}   # nunca em hook, virada ou cliffhanger
+BLOCOS_SO_IMAGEM = {"contexto"}               # no modo tudo: plano de ambiente fica com imagem + Ken Burns
+
+# Veo na Gemini API. O id não aparece em models.list(), mas models.get() responde (ação predictLongRunning),
+# conferido em 2026-10-24. US$/s em 720p: preço de lista informado pelo dono (Lite) e doc (Fast).
+PRECO_VEO = {"veo-3.1-lite-generate-preview": 0.05, "veo-3.1-fast-generate-preview": 0.10}
+DURACOES_VEO = (4, 6, 8)    # únicas durações aceitas (doc do Veo 3.1)
+CONSULTA_VEO_S, ESPERA_MAX_VEO_S = 10, 900
+
 # Omni: US$ por milhão de tokens (página de preços, 2026-10-24). Um clipe 720p de 10 s deu 57.920 tokens de vídeo.
 PRECO_TOKENS = {"gemini-omni-1.1-flash": {"entrada": 1.50, "texto": 9.00, "video": 17.50}}
 TOKENS_VIDEO_POR_CLIPE = 58_000
 TIMEOUT_CLIPE_MS = 600_000   # o clipe vem na resposta; levou ~40 s no teste
+
 # Model Studio (Alibaba), Singapura: US$ por segundo em 720P (página de preços, 2026-10-24); a marca d'água não
 # muda o preço (só duração e resolução). duracao = (mínimo, máximo) em segundos; prompt = limite de caracteres;
 # imagem = como a imagem vai no pedido (Wan aceita data URI em img_url; Vidu só URL, então upload temporário oss://).
@@ -63,6 +84,7 @@ MODELOS_ALIBABA = {
 }
 URL_ALIBABA_PADRAO = "https://dashscope-intl.aliyuncs.com"   # com DASHSCOPE_WORKSPACE usa o endereço do workspace
 CONSULTA_ALIBABA_S, ESPERA_MAX_ALIBABA_S = 15, 900
+
 MIME = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
 INSTRUCOES = ("Keep every character's design, colors, clothes and the setting exactly as in the image; "
               "same framing, no camera cuts, no new characters, no text or logos. "
@@ -77,24 +99,32 @@ class ErroVideo(Exception):
         self.status_code, self.message = status_code, message
 
 
-def provedor(modelo: str) -> str:
-    return "alibaba" if modelo in MODELOS_ALIBABA or modelo.startswith(("wan", "vidu/")) else "omni"
+# ---------------------------------------------------------------- duração e custo
 
-
-def duracao_pedida(modelo: str, segundos_na_tela: float) -> int:
-    """Model Studio: o clipe cobre o tempo da cena na tela (arredondado para cima), dentro do que o modelo aceita."""
-    if provedor(modelo) == "omni":
+def duracao_clipe(provedor: str, modelo: str, alvo_s: float) -> int:
+    """Menor duração que o modelo aceita e que cubra o alvo (ou a maior possível, se nenhuma cobrir)."""
+    if provedor == "omni":
         return 10
+    if provedor == "veo":
+        return next((d for d in DURACOES_VEO if d >= alvo_s - 0.05), DURACOES_VEO[-1])
     minimo, maximo = MODELOS_ALIBABA.get(modelo, {}).get("duracao", (5, 5))
-    return min(max(math.ceil(segundos_na_tela), minimo), maximo)
+    return min(max(math.ceil(alvo_s - 0.05), minimo), maximo)
 
 
-def custo_estimado(modelo: str, duracoes: list[int]) -> float | None:
-    if provedor(modelo) == "alibaba":
-        preco = MODELOS_ALIBABA.get(modelo, {}).get("preco")
-        return sum(duracoes) * preco if preco else None
-    preco = PRECO_TOKENS.get(modelo)
-    return len(duracoes) * TOKENS_VIDEO_POR_CLIPE * preco["video"] / 1e6 if preco else None
+def preco_por_segundo(provedor: str, modelo: str) -> float | None:
+    if provedor == "veo":
+        return PRECO_VEO.get(modelo)
+    if provedor == "dashscope":
+        return MODELOS_ALIBABA.get(modelo, {}).get("preco")
+    return None
+
+
+def custo_estimado(provedor: str, modelo: str, duracoes: list[int]) -> float | None:
+    if provedor == "omni":
+        preco = PRECO_TOKENS.get(modelo)
+        return len(duracoes) * TOKENS_VIDEO_POR_CLIPE * preco["video"] / 1e6 if preco else None
+    preco = preco_por_segundo(provedor, modelo)
+    return sum(duracoes) * preco if preco else None
 
 
 def custo_omni(modelo: str, uso) -> float | None:
@@ -106,18 +136,22 @@ def custo_omni(modelo: str, uso) -> float | None:
     return ((uso.total_input_tokens or 0) * preco["entrada"] + texto * preco["texto"] + video * preco["video"]) / 1e6
 
 
+# ---------------------------------------------------------------- plano
+
 def bloco_da_cena(parte: dict, cena: int) -> str:
     return "hook" if cena == 0 else parte["cenas"][cena - 1].get("bloco", "escalada")
 
 
 def escolher_cenas(parte: dict, modo: str) -> list[int]:
-    """Cenas com imagem própria a animar. Híbrido: hook, 1ª virada e a imagem que fica no cliffhanger/desfecho.
+    """Cenas com imagem própria a animar.
 
-    Só cenas com personagem: no close de um objeto o modelo inventa uma pessoa segurando o objeto (bíblia).
+    Híbrido: hook, 1ª virada e a imagem que fica no cliffhanger/desfecho. Tudo: todas, menos as de contexto (plano de
+    ambiente fica com imagem + Ken Burns). Só cenas com personagem: no close de um objeto o modelo inventa uma pessoa
+    segurando o objeto (bíblia).
     """
     com_personagem = [i for i, papeis, _ in imagens_da_parte(parte) if papeis]
     if modo == "tudo":
-        return com_personagem
+        return [i for i in com_personagem if bloco_da_cena(parte, i) not in BLOCOS_SO_IMAGEM]
     ultima = parte["cenas"][-1].get("imagem", len(parte["cenas"]))   # no diálogo a última fala pode reusar imagem
     virada = next((i for i in com_personagem if i and bloco_da_cena(parte, i) == "virada"), None)
     return [i for i in com_personagem if i in (0, virada, ultima)]
@@ -137,6 +171,65 @@ def montar_prompt(prompt_imagem: str, direcao: str, regra_tema: str = "", limite
         cena = cena[:max(limite - len(fixo) - 5, 0)].rstrip() + "..."
     return f"{cena} {fixo}"
 
+
+def planejar(roteiro: dict, tempos: dict, modo: str, escolhidas: set | None, boomerang: bool, provedor: str,
+             modelo: str, max_seg: float) -> list[dict]:
+    """Cenas a animar com a duração do clipe: min(tela, max_seg), ou metade da tela em vai-e-volta (até max_seg)."""
+    itens = []
+    for p in roteiro["partes"]:
+        n = p["numero"]
+        cenas = sorted(c for (q, c) in escolhidas if q == n) if escolhidas else escolher_cenas(p, modo)
+        for i in cenas:
+            bloco, tela = bloco_da_cena(p, i), segundos_na_tela(tempos.get(n), i)
+            vai_volta = boomerang and bloco in BLOCOS_BOOMERANG
+            duracao = duracao_clipe(provedor, modelo, min(tela / 2 if vai_volta else tela, max_seg))
+            itens.append({"parte": n, "cena": i, "bloco": bloco, "tela": tela, "duracao": duracao,
+                          "boomerang": vai_volta})
+    return itens
+
+
+# ---------------------------------------------------------------- Veo (Gemini API)
+
+def gerar_veo(cliente, modelo: str, imagem: Path, prompt: str, negativo: str,
+              duracao: int) -> tuple[bytes, float | None, dict]:
+    """Operação longa da Gemini API: cria, consulta a cada 10 s e baixa o MP4. O áudio vem sempre (descartado)."""
+    from google.genai import errors, types
+
+    config = types.GenerateVideosConfig(
+        aspect_ratio="9:16", resolution="720p", duration_seconds=duracao, number_of_videos=1,
+        person_generation="allow_adult",   # único valor aceito em image-to-video
+        negative_prompt=negativo or None,
+    )
+    imagem_api = types.Image(image_bytes=imagem.read_bytes(), mime_type=MIME.get(imagem.suffix.lower(), "image/png"))
+    for tentativa in range(1, TENTATIVAS_API + 1):
+        try:
+            operacao = cliente.models.generate_videos(model=modelo, prompt=prompt, image=imagem_api, config=config)
+            break
+        except errors.APIError as e:
+            if not erro_transitorio(e) or tentativa == TENTATIVAS_API:
+                raise
+            espera = 30 * tentativa
+            print(f"    Veo respondeu {e.code}; nova tentativa em {espera}s...", flush=True)
+            time.sleep(espera)
+    inicio = time.time()
+    while not operacao.done:
+        if time.time() - inicio > ESPERA_MAX_VEO_S:
+            raise ErroVideo(200, f"operação {operacao.name} sem resposta depois de {ESPERA_MAX_VEO_S // 60} min")
+        time.sleep(CONSULTA_VEO_S)
+        operacao = cliente.operations.get(operacao)
+    if operacao.error:
+        raise ErroVideo(200, f"operação {operacao.name} falhou: {operacao.error}")
+    resposta = operacao.response or operacao.result
+    videos = (resposta.generated_videos or []) if resposta else []
+    if not videos:
+        motivos = getattr(resposta, "rai_media_filtered_reasons", None) if resposta else None
+        raise ErroVideo(200, f"o Veo não devolveu vídeo (filtro de segurança: {motivos}); ajuste o prompt")
+    dados = cliente.files.download(file=videos[0].video) or videos[0].video.video_bytes
+    preco = PRECO_VEO.get(modelo)
+    return dados, duracao * preco if preco else None, {"operacao": operacao.name}
+
+
+# ---------------------------------------------------------------- Omni (Gemini API)
 
 def gerar_omni(cliente, modelo: str, imagem: Path, prompt: str) -> tuple[bytes, float | None, dict]:
     """Uma chamada à Interactions API: o vídeo volta na resposta. Devolve (mp4, custo, extras para o registro)."""
@@ -161,6 +254,8 @@ def gerar_omni(cliente, modelo: str, imagem: Path, prompt: str) -> tuple[bytes, 
         raise ErroVideo(200, "o modelo não devolveu vídeo (bloqueio ou recusa); ajuste o prompt")
     return base64.b64decode(video.data), custo_omni(modelo, getattr(r, "usage", None)), {}
 
+
+# ---------------------------------------------------------------- Model Studio (Alibaba)
 
 def url_alibaba() -> str:
     if os.environ.get("DASHSCOPE_BASE_URL"):
@@ -243,17 +338,36 @@ def gerar_alibaba(cliente, modelo: str, imagem: Path, prompt: str, negativo: str
     uso = estado.get("usage") or {}
     segundos = uso.get("duration") or duracao
     preco = spec.get("preco")
-    return video.content, segundos * preco if preco else None, {"task_id": task_id, "duracao_s": segundos,
-                                                                 "tamanho": uso.get("size")}
+    return video.content, segundos * preco if preco else None, {"task_id": task_id, "tamanho": uso.get("size")}
 
+
+# ---------------------------------------------------------------- vai-e-volta
+
+def fazer_boomerang(ffmpeg: str, original: Path, destino: Path) -> None:
+    """Clipe + o mesmo clipe de trás para frente, sem som: o dobro do tempo de tela pelo mesmo custo."""
+    r = subprocess.run([ffmpeg, "-y", "-loglevel", "error", "-i", str(original), "-filter_complex",
+                        "[0:v]split[ida][b];[b]reverse,trim=start_frame=1,setpts=PTS-STARTPTS[volta];"
+                        "[ida][volta]concat=n=2:v=1:a=0[v]",
+                        "-map", "[v]", "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "16", str(destino)],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        raise RuntimeError(f"ffmpeg falhou no vai-e-volta: {r.stderr[-500:]}")
+
+
+# ---------------------------------------------------------------- main
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--pasta", type=Path, help="pasta da história em output/ (padrão: a mais recente)")
     ap.add_argument("--modo", choices=["hibrido", "tudo"], default="hibrido",
-                    help="hibrido: hook + virada + cena final de cada parte; tudo: todas as cenas")
+                    help="hibrido: hook + virada + cliffhanger de cada parte; tudo: todas as cenas, menos contexto")
     ap.add_argument("--cenas", nargs="+", metavar="PARTE:CENA", help="só estas cenas, ex.: 1:0 2:4 (ignora --modo)")
-    ap.add_argument("--modelo", default=None, help=f"padrão: VIDEO_MODEL do .env ou {MODELO_PADRAO}")
+    ap.add_argument("--boomerang", action="store_true",
+                    help="escalada/contexto: clipe de metade do tempo em vai-e-volta (cobre o dobro, mesmo custo)")
+    ap.add_argument("--provedor", choices=PROVEDORES, default=None,
+                    help=f"padrão: ANIMAR_PROVIDER do .env ou {PROVEDOR_PADRAO}")
+    ap.add_argument("--modelo", default=None, help="padrão: ANIMAR_MODEL do .env ou o padrão do fornecedor")
+    ap.add_argument("--max-seg", type=float, default=None, help=f"teto do clipe em s (ANIMAR_MAX_SEG; padrão {MAX_SEG_PADRAO})")
     ap.add_argument("--saida", default="clipes", help="pasta dos clipes dentro da história (padrão: clipes)")
     ap.add_argument("--limite", type=int, help="gera no máximo N clipes nesta rodada")
     ap.add_argument("--sim", action="store_true", help="não pergunta antes de gastar")
@@ -261,7 +375,12 @@ def main() -> int:
     args = ap.parse_args()
 
     load_dotenv(RAIZ / ".env")
-    modelo = args.modelo or os.environ.get("VIDEO_MODEL", MODELO_PADRAO)
+    provedor = args.provedor or os.environ.get("ANIMAR_PROVIDER", PROVEDOR_PADRAO)
+    if provedor not in PROVEDORES:
+        print(f"ANIMAR_PROVIDER inválido: {provedor} (use {', '.join(PROVEDORES)}).", file=sys.stderr)
+        return 1
+    modelo = args.modelo or os.environ.get("ANIMAR_MODEL") or MODELO_PADRAO[provedor]
+    max_seg = args.max_seg or float(os.environ.get("ANIMAR_MAX_SEG", MAX_SEG_PADRAO))
     pasta = args.pasta.resolve() if args.pasta else ultima_historia()
     if pasta is None or not (pasta / "roteiro.json").exists():
         print("Nenhum roteiro.json encontrado (rode a etapa 1 ou passe --pasta).", file=sys.stderr)
@@ -279,33 +398,32 @@ def main() -> int:
     negativo = direcoes.get("negativo", "")
     if roteiro.get("tema") == "frutas":
         negativo = f"{negativo}, {direcoes.get('negativo_frutas', '')}".strip(", ")
-    limite_prompt = MODELOS_ALIBABA.get(modelo, {}).get("prompt")
+    limite_prompt = MODELOS_ALIBABA.get(modelo, {}).get("prompt") if provedor == "dashscope" else None
     escolhidas = {tuple(int(x) for x in c.split(":")) for c in args.cenas} if args.cenas else None
+    prompts = {(p["numero"], i): pr for p in roteiro["partes"] for i, _, pr in imagens_da_parte(p)}
+    partes = {p["numero"]: p for p in roteiro["partes"]}
+
     plano, avisos = [], []
-    for p in roteiro["partes"]:
-        n = p["numero"]
-        prompts = {i: prompt for i, _, prompt in imagens_da_parte(p)}
-        cenas = sorted(c for (q, c) in escolhidas if q == n) if escolhidas else escolher_cenas(p, args.modo)
-        for i in cenas:
-            imagem = existente(pasta / "imagens" / f"parte_{n}", f"cena_{i:02d}")
-            if imagem is None or i not in prompts:
-                avisos.append(f"Parte {n} cena {i}: sem imagem própria (rode a etapa 2); pulada")
-                continue
-            bloco = bloco_da_cena(p, i)
-            destino = pasta / args.saida / f"parte_{n}" / f"cena_{i:02d}.mp4"
-            plano.append({"parte": n, "cena": i, "bloco": bloco, "imagem": imagem, "destino": destino,
-                          "duracao": duracao_pedida(modelo, segundos_na_tela(tempos.get(n), i)),
-                          "prompt": montar_prompt(prompts[i], direcoes.get(bloco, direcoes["escalada"]), regra_tema,
-                                                  limite_prompt),
-                          "pronto": destino.exists()})
+    for item in planejar(roteiro, tempos, args.modo, escolhidas, args.boomerang, provedor, modelo, max_seg):
+        n, i = item["parte"], item["cena"]
+        imagem = existente(pasta / "imagens" / f"parte_{n}", f"cena_{i:02d}")
+        if imagem is None or (n, i) not in prompts:
+            avisos.append(f"Parte {n} cena {i}: sem imagem própria (rode a etapa 2); pulada")
+            continue
+        destino = pasta / args.saida / f"parte_{n}" / f"cena_{i:02d}.mp4"
+        direcao = direcoes.get(bloco_da_cena(partes[n], i), direcoes["escalada"])
+        plano.append({**item, "imagem": imagem, "destino": destino, "pronto": destino.exists(),
+                      "prompt": montar_prompt(prompts[(n, i)], direcao, regra_tema, limite_prompt)})
 
     pendentes = [item for item in plano if not item["pronto"]]
     if args.limite is not None:
         pendentes = pendentes[:args.limite]
-    estimado = custo_estimado(modelo, [item["duracao"] for item in pendentes])
+    estimado = custo_estimado(provedor, modelo, [item["duracao"] for item in pendentes])
     custo = f"US$ {estimado:.2f}" if estimado is not None else "preço desconhecido para este modelo"
+    preco = preco_por_segundo(provedor, modelo)
     print(f"História: {roteiro['titulo']}  ({pasta.name})")
-    print(f"Modelo: {modelo} (720p, 9:16) -> {args.saida}/")
+    print(f"Fornecedor: {provedor} | modelo: {modelo} (720p, 9:16) | teto {max_seg:g} s"
+          f"{' | vai-e-volta em escalada/contexto' if args.boomerang else ''} -> {args.saida}/")
     print(f"Clipes: {len(plano)} no plano, {sum(i['pronto'] for i in plano)} prontos, {len(pendentes)} a gerar agora "
           f"({sum(i['duracao'] for i in pendentes)} s de vídeo) -> custo estimado {custo}")
     for a in avisos:
@@ -313,14 +431,26 @@ def main() -> int:
 
     if args.dry_run:
         for item in pendentes:
-            print(f"  parte {item['parte']} cena {item['cena']:02d} [{item['bloco']}, {item['duracao']} s]: "
-                  f"{item['prompt'][:100]}...")
+            vv = f", vai-e-volta cobre {2 * item['duracao']} s" if item["boomerang"] else ""
+            print(f"  parte {item['parte']} cena {item['cena']:02d} [{item['bloco']}, {item['tela']:.1f} s na tela -> "
+                  f"clipe {item['duracao']} s{vv}]")
+        print(f"\nCusto da história inteira por modo ({modelo}"
+              f"{f', US$ {preco:.3f}/s' if preco else ''}; segundos pedidos × preço):")
+        for modo in ("hibrido", "tudo"):
+            linha = []
+            for vai_volta in (False, True):
+                itens = planejar(roteiro, tempos, modo, None, vai_volta, provedor, modelo, max_seg)
+                segundos = sum(i["duracao"] for i in itens)
+                valor = custo_estimado(provedor, modelo, [i["duracao"] for i in itens])
+                linha.append(f"{'com' if vai_volta else 'sem'} --boomerang: {len(itens)} clipes, {segundos} s"
+                             f" ≈ {f'US$ {valor:.2f}' if valor is not None else '?'}")
+            print(f"  {modo:8} | {' | '.join(linha)}")
         return 0
     if not pendentes:
         print("Nada a gerar.")
         return 0
 
-    if provedor(modelo) == "alibaba":
+    if provedor == "dashscope":
         chave = os.environ.get("DASHSCOPE_API_KEY")
         if not chave:
             print("Falta DASHSCOPE_API_KEY no .env (Alibaba Model Studio, região Singapura; veja o README).",
@@ -331,6 +461,10 @@ def main() -> int:
         if chave == "cole_sua_chave_aqui":
             print("Falta GEMINI_API_KEY (ou GEMINI_API_KEY_IMAGEM) no .env (veja .env.example).", file=sys.stderr)
             return 1
+    ffmpeg = achar_ffmpeg()
+    if not ffmpeg:
+        print("ffmpeg não encontrado (necessário para medir os clipes e para o vai-e-volta).", file=sys.stderr)
+        return 1
     if not args.sim:
         try:
             resposta = input(f"Gerar {len(pendentes)} clipes ({custo})? [s/N] ")
@@ -341,11 +475,16 @@ def main() -> int:
             print("Cancelado.")
             return 0
 
-    if provedor(modelo) == "alibaba":
+    if provedor == "dashscope":
         import httpx
 
         cliente = httpx.Client(headers={"Authorization": f"Bearer {chave}"}, timeout=120, follow_redirects=True)
         gerar = lambda item: gerar_alibaba(cliente, modelo, item["imagem"], item["prompt"], negativo, item["duracao"])
+    elif provedor == "veo":
+        from google import genai
+
+        cliente = genai.Client(api_key=chave)   # em variável: um Client sem referência é fechado antes da chamada
+        gerar = lambda item: gerar_veo(cliente, modelo, item["imagem"], item["prompt"], negativo, item["duracao"])
     else:
         from google import genai
 
@@ -357,7 +496,7 @@ def main() -> int:
     gasto, geradas = 0.0, 0
     for item in pendentes:
         onde = f"parte {item['parte']} cena {item['cena']:02d}"
-        print(f"  {onde} [{item['bloco']}, {item['duracao']} s]...", flush=True)
+        print(f"  {onde} [{item['bloco']}, clipe {item['duracao']} s]...", flush=True)
         try:
             dados, valor, extras = gerar(item)
         except ErroVideo as e:
@@ -373,16 +512,26 @@ def main() -> int:
             print(f"Erro da API ({codigo_http(e)}): {getattr(e, 'message', None) or e}", file=sys.stderr)
             print(f"{geradas} clipes gerados antes do erro; rode de novo para continuar de onde parou.", file=sys.stderr)
             break
-        item["destino"].parent.mkdir(parents=True, exist_ok=True)
-        item["destino"].write_bytes(dados)
+        destino = item["destino"]
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        bruto = destino.with_name(f"{destino.stem}_original.mp4") if item["boomerang"] else destino
+        bruto.write_bytes(dados)
+        real = round(duracao_midia(ffmpeg, bruto), 2)
+        if item["boomerang"]:
+            fazer_boomerang(ffmpeg, bruto, destino)
         gasto += valor or 0
         geradas += 1
         registros["clipes"].append({
             "parte": item["parte"], "cena": item["cena"], "bloco": item["bloco"],
-            "arquivo": item["destino"].relative_to(relatorio.parent).as_posix(),
-            "imagem": item["imagem"].name, "modelo": modelo, "data": date.today().isoformat(),
-            "prompt": item["prompt"], "custo_usd": round(valor, 4) if valor is not None else None, **extras,
+            "arquivo": destino.relative_to(relatorio.parent).as_posix(), "imagem": item["imagem"].name,
+            "provedor": provedor, "modelo": modelo, "data": date.today().isoformat(),
+            "segundos_na_tela": round(item["tela"], 2), "duracao_pedida_s": item["duracao"], "duracao_real_s": real,
+            "boomerang": item["boomerang"],
+            "duracao_final_s": round(duracao_midia(ffmpeg, destino), 2) if item["boomerang"] else real,
+            "custo_usd": round(valor, 4) if valor is not None else None, "prompt": item["prompt"], **extras,
         })
+        print(f"    -> {destino}  ({real} s{', vai-e-volta' if item['boomerang'] else ''}"
+              f"{f', US$ {valor:.2f}' if valor is not None else ''})")
 
     relatorio.parent.mkdir(parents=True, exist_ok=True)
     registros["avisos"] = avisos
