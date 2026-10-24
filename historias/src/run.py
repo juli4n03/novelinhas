@@ -1,8 +1,8 @@
 """
 Orquestrador: roda a esteira inteira para uma história, etapa por etapa.
 
-Ordem: roteiro -> voz -> imagens -> vídeo. A voz (grátis) vem antes das imagens (pagas) para
-problemas de duração aparecerem antes de gastar.
+Ordem: roteiro -> voz -> imagens -> [animar] -> vídeo. A voz (grátis) vem antes das imagens (pagas) para
+problemas de duração aparecerem antes de gastar. Animar (image-to-video, pago) só roda com --animar.
 
 Uso:
     python src/run.py --arquetipo segredo --ate voz              # só o que é grátis
@@ -10,6 +10,7 @@ Uso:
     python src/run.py --arquetipo sogra --sim                    # tudo, sem pergunta (gasto autorizado)
     python src/run.py --arquetipo sogra --formato dialogo --tema frutas --ate voz   # diálogo com frutas 3D
     python src/run.py --pasta output/<data>-<slug> --sim         # continua uma história já começada
+    python src/run.py --pasta output/<data>-<slug> --animar hibrido --sim   # + clipes no hook, virada e final
 
 Cada etapa é o próprio script (src/gerar_*.py, src/montar_video.py); o orquestrador só passa a pasta
 adiante e para no primeiro erro. Etapas já feitas são puladas pelos próprios scripts.
@@ -22,7 +23,7 @@ from pathlib import Path
 
 from gerar_roteiro import ARQUETIPOS, CTA, FORMATOS, RAIZ, TEMAS, ultima_historia
 
-ETAPAS = ["roteiro", "voz", "imagens", "video"]
+ETAPAS = ["roteiro", "voz", "imagens", "animar", "video"]
 SRC = Path(__file__).resolve().parent
 
 
@@ -40,7 +41,8 @@ def main() -> int:
     ap.add_argument("--tema", choices=TEMAS, default="realista")
     ap.add_argument("--pasta", type=Path, help="continua uma história existente (pula o roteiro)")
     ap.add_argument("--ate", choices=ETAPAS, default="video", help="última etapa a rodar")
-    ap.add_argument("--sim", action="store_true", help="autoriza o gasto com imagens sem perguntar")
+    ap.add_argument("--animar", choices=["hibrido", "tudo"], help="anima cenas com image-to-video (pago; sem isto, Ken Burns)")
+    ap.add_argument("--sim", action="store_true", help="autoriza o gasto com imagens (e clipes) sem perguntar")
     args = ap.parse_args()
     if bool(args.arquetipo) == bool(args.pasta):
         ap.error("use --arquetipo (história nova) ou --pasta (continuar uma existente)")
@@ -64,8 +66,11 @@ def main() -> int:
     passos = {
         "voz": ("gerar_voz.py", alvo),
         "imagens": ("gerar_imagens.py", alvo + (["--sim"] if args.sim else [])),
+        "animar": ("animar_cenas.py", alvo + ["--modo", args.animar or "hibrido"] + (["--sim"] if args.sim else [])),
         "video": ("montar_video.py", alvo),
     }
+    if not args.animar:
+        etapas = [e for e in etapas if e != "animar"]
     for etapa in etapas:
         script, extra = passos[etapa]
         if (etapa == "voz" and (pasta / "voz" / "tempos.json").exists()):

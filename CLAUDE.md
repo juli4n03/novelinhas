@@ -21,8 +21,9 @@ Responda sempre em português do Brasil. O dono do projeto é analista de dados 
 | 1. Roteiro (Gemini, structured output) | `src/gerar_roteiro.py` | pronto; formatos narração e diálogo; temas realista e frutas |
 | 2. Imagens (uma por cena + hook) | `src/gerar_imagens.py` | pronto; referências do elenco humano em `assets/personagens/` (ainda fotorrealistas: migração 3D pendente), frutas em `assets/personagens/frutas/`; confere texto legível em cada imagem |
 | 3. Voz pt-BR | `src/gerar_voz.py` | pronto: narração com edge-tts; diálogo com Gemini TTS por personagem, cache por fala e checagem de troca de voz |
-| 4. Montagem (FFmpeg) | `src/montar_video.py` | pronto (v2, 2026-10-23): enquadramentos ~3s com close no rosto, cortes/flash, trilha por clima com ducking, efeitos, -14 LUFS, cartela final |
-| 5. Orquestrador | `src/run.py` | pronto; ordem roteiro → voz → imagens → vídeo |
+| 2b. Animar cenas (image-to-video, opcional, pago) | `src/animar_cenas.py` | pronto (2026-10-24): `gemini-omni-1.1-flash`, clipe de 10 s 720p por cena (~US$ 1,02); híbrido = hook + 1ª virada com personagem + cena final; 1ª história animada: fazenda (8 clipes) |
+| 4. Montagem (FFmpeg) | `src/montar_video.py` | pronto (v2, 2026-10-23): enquadramentos ~3s com close no rosto, cortes/flash, trilha por clima com ducking, efeitos, -14 LUFS, cartela final; usa `clipes/` quando existe (Ken Burns no resto) |
+| 5. Orquestrador | `src/run.py` | pronto; ordem roteiro → voz → imagens → [animar, com `--animar`] → vídeo |
 | 6. Trilhas | `src/gerar_trilhas.py` | 3 trilhas Lyria em `assets/trilha/` (tristeza, tensão, redenção) |
 | 7. Upload para Drive | — | manual (cópia de `output/<história>/` para o Drive) |
 
@@ -30,11 +31,11 @@ Postagem nas plataformas é **manual** por decisão do dono (TikTok exige audito
 
 ## Decisões já tomadas (não reabra sem motivo)
 
-- **V1 = imagem + movimento (Ken Burns via FFmpeg)**, não vídeo gerado. Veo/Wan 2.2 ficam para a V2, quando houver tração.
+- **V1 = imagem + movimento (Ken Burns via FFmpeg)**; desde 2026-10-24 há a etapa opcional de **image-to-video** (`animar_cenas.py`, caminho A do doc "Movimento nas cenas"), em modo híbrido. Narração é nossa: clipes mudos, sem lip-sync.
 - Texto: Gemini API, free tier, modelo em `GEMINI_MODEL` (padrão `gemini-3.8-flash`; o `gemini-2.5-flash` deu 404 "no longer available to new users" em 2026-10-23). Saída sempre em JSON via `response_schema`.
 - Imagens: Gemini image (Nano Banana). **Não há free tier na API para imagem** (página oficial de preços, 2026-10-23); padrão `IMAGEM_MODEL=gemini-3.1-flash-lite-image` (~US$ 0,034/imagem 1K). Rosto fixo via imagem de referência por personagem em `assets/personagens/`. Toda chamada imprime custo e pede confirmação; nunca refaz imagem existente.
 - Fichas visuais, tipos de justiça e **estilo de render** vivem na `bible.md` no formato `` - `id` — ... `` e são lidos pelo código (enums do esquema, referências de imagem, sufixo dos prompts). Não duplique essas listas no código.
-- **Estilo visual: animação 3D estilizada** em todos os temas (decidido 2026-10-23, para ficar no nível dos canais de referência). Sufixos `cena`/`referencia` (elenco humano; o id do tema continua `realista` por compatibilidade) e `cena_frutas`/`referencia_frutas` na seção "Estilo de render" da `bible.md`; nunca escreva "photorealistic"/"realistic photo" em prompt. `roteiro.json` grava `estilo_render`; `estilo.txt` na pasta de referências de cada tema grava o estilo das referências; os scripts avisam quando divergem da bíblia. Movimento real (image-to-video) continua sendo V2: etapa futura `animar_cenas.py` entre imagens e montagem, com fallback para Ken Burns.
+- **Estilo visual: animação 3D estilizada** em todos os temas (decidido 2026-10-23, para ficar no nível dos canais de referência). Sufixos `cena`/`referencia` (elenco humano; o id do tema continua `realista` por compatibilidade) e `cena_frutas`/`referencia_frutas` na seção "Estilo de render" da `bible.md`; nunca escreva "photorealistic"/"realistic photo" em prompt. `roteiro.json` grava `estilo_render`; `estilo.txt` na pasta de referências de cada tema grava o estilo das referências; os scripts avisam quando divergem da bíblia. Movimento real: `animar_cenas.py` (ver acima), com fallback para Ken Burns.
 - Voz: narração com `edge-tts` (Francisca); diálogo com Gemini TTS (`gemini-3.8-flash-tts`, free tier na chave de texto), voz por papel na seção "Vozes" da bíblia. O Gemini TTS fala devagar com emoção (~1,5–2 palavras/s) e às vezes troca o timbre entre falas: por isso o cache por fala e a checagem automática pelo Gemini. Limite: **100 chamadas de TTS por dia** (medido em 2026-10-24; zera à meia-noite do Pacífico) — uma história de diálogo gasta ~54 falas + refações, então no máximo 1 por dia; quando acaba, `gerar_voz.py` avisa e o cache deixa continuar depois.
 - Trilha: Lyria (`lyria-3.5`, ~US$ 0,08/música, sem free tier), gerada uma vez por clima (seção "Trilhas" da bíblia) e reaproveitada.
 - Formato diálogo e tema frutas foram escolhidos pelo dono em 2026-10-23 a partir de 6 vídeos de referência (`G:\Meu Drive\Projetos\Novelinhas\referencias\analises\`); estão em teste ao lado do formato narração/realista.
@@ -59,7 +60,8 @@ Postagem nas plataformas é **manual** por decisão do dono (TikTok exige audito
 ## Riscos que moldam o código
 
 - TikTok e Meta rebaixam e desmonetizam conteúdo "não original" / produzido em massa. Por isso: 3 arquétipos (não 1), roteiro autoral com virada obrigatória, protagonista e antagonistas com ficha visual fixa (consistência = cara de canal, não de spam). Quando houver mais de um roteiro em `output/`, avise se o novo ficou parecido demais com os anteriores.
-- Vídeo gerado por API custa por segundo; qualquer etapa que chame Veo deve ter custo estimado impresso antes de rodar e exigir confirmação.
+- Vídeo gerado por API custa por segundo; qualquer etapa que gere vídeo deve ter custo estimado impresso antes de rodar e exigir confirmação.
+- Image-to-video "humaniza" personagem fruta e inventa gente em close de objeto: por isso só cenas com personagem são animadas e o tema frutas leva a regra `frutas` da seção "Movimento por bloco" da bíblia. Confira a folha de quadros de cada clipe; clipe ruim se apaga (a cena volta ao Ken Burns) e se marca `descartado` em `clipes/clipes.json`.
 - O modelo de imagem escreve palavras reais em documentos, telas, placas e rótulos, mesmo com "no text". Documento como assunto: dobrado/virado com selo em foco; veículos sem emblema. O `gerar_imagens.py` avisa quando sai texto.
 
 ## Armadilhas da API (descobertas por bisseção, 2026-10-23)
@@ -67,7 +69,8 @@ Postagem nas plataformas é **manual** por decisão do dono (TikTok exige audito
 - `response_schema`: a API recusa com `400 INVALID_ARGUMENT` genérico (a) qualquer lista dentro de cada cena (partes → cenas → lista) e (b) `minItems`/`maxItems` em listas grandes combinados com enums nos itens. Por isso `personagens` da cena é texto ("protagonista, sogra") e a lista de cenas do diálogo não tem limites — a quantidade vai no prompt e na validação.
 - `-filter_complex_script` saiu no ffmpeg 9: use `-/filter_complex arquivo`. `xfade` de 1 quadro encerra a cadeia antes da hora: corte seco é `concat`, `xfade` só para transição de verdade.
 - Upload de arquivo com acento no nome quebra (cabeçalho HTTP é ASCII): envie `io.BytesIO(bytes)`.
-- Interactions API (TTS, Lyria): o SDK refaz 429 sozinho e dorme o `Retry-After` inteiro, sem teto (3 h quando a cota diária acaba; parecia travamento). Use `http_options=HTTP_INTERACTIONS` (SDK só refaz 500/503). Os erros dela não herdam de `google.genai.errors.APIError` (têm `status_code`, não `code`): use `codigo_http(e)`/`erro_transitorio(e)`.
+- Veo saiu da Gemini API (preview desligado em 2026-10-22; a chave só lista `gemini-omni-1.1-flash`). O Omni não tem parâmetro de duração (sempre ~10 s) nem desliga o áudio (a montagem descarta); 720p 9:16 deu 57.920 tokens de vídeo = ~US$ 1,02 por clipe, ~40 s por chamada.
+- Interactions API (TTS, Lyria, Omni): o SDK refaz 429 sozinho e dorme o `Retry-After` inteiro, sem teto (3 h quando a cota diária acaba; parecia travamento). Use `http_options=HTTP_INTERACTIONS` (SDK só refaz 500/503). Os erros dela não herdam de `google.genai.errors.APIError` (têm `status_code`, não `code`): use `codigo_http(e)`/`erro_transitorio(e)`.
 - Este repositório fica sob `.claude/worktrees/` quando a sessão roda isolada: `output/` é uma junção para o `output/` do checkout principal; nunca use `relative_to(RAIZ)` em caminho de `output/`.
 
 ## Próximos passos (em ordem)
@@ -78,4 +81,4 @@ Postagem nas plataformas é **manual** por decisão do dono (TikTok exige audito
 4. Cauda silenciosa (< 61 s): mostrar a pergunta de engajamento na tela em vez de imagem parada (conferir com a cartela final da montagem v2).
 5. `--placeholder` em `gerar_imagens.py` (imagens sólidas) para testar a montagem sem gastar; `criado_em` ISO no `roteiro.json` e ordenar o histórico por ele (mtime quebra ao copiar do Drive).
 6. Sons de ambiente/foley por cena (pedido recorrente nas avaliações do Gemini).
-7. V2 (quando houver tração ou créditos GCP): `animar_cenas.py` híbrido (hook, virada, cliffhanger) com custo impresso e confirmação.
+7. Animação: assistir à fazenda animada (híbrido, ~US$ 8 de clipes aproveitados) e decidir entre híbrido, tudo animado (~US$ 25/história) ou alternativas mais baratas (Wan i2v-flash ~US$ 0,015–0,025/s, outra conta). Lip-sync (InfiniteTalk) só se o formato diálogo for o escolhido.
