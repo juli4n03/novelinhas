@@ -6,7 +6,7 @@ Pipeline em Python que transforma um arquétipo em vídeos prontos para postar.
 bible.md             -> regras do canal (lido pelo gerador de roteiro)
 src/gerar_roteiro.py -> etapa 1: roteiro em 3 partes (Gemini, structured output)
 src/gerar_imagens.py -> etapa 2: uma imagem por cena + hook, rosto fixo por referência (PAGO)
-src/animar_cenas.py  -> etapa 2b (opcional): clipes image-to-video nas cenas escolhidas (PAGO; Vidu ~US$ 0,016/s)
+src/animar_cenas.py  -> etapa 2b (opcional): clipes curtos image-to-video (PAGO; WaveSpeed ~US$ 0,07 por clipe de 4 s)
 src/gerar_voz.py     -> etapa 3: voz pt-BR (narração: edge-tts; diálogo: Gemini TTS por personagem; grátis)
 src/montar_video.py  -> etapa 4: enquadramentos, cortes, trilha, efeitos, legendas e cartela (ffmpeg)
 src/run.py           -> etapa 5: roda tudo em sequência (roteiro -> voz -> imagens -> [animar] -> vídeo)
@@ -100,33 +100,52 @@ python src/gerar_imagens.py                           # completa o resto (nunca 
 
 ## Etapa 2b — animar cenas (opcional, custa dinheiro)
 
-Image-to-video: a imagem da cena vira o primeiro quadro de um clipe em que os personagens se mexem. O modo híbrido
-anima hook, 1ª virada com personagem e a cena final de cada parte; `--modo tudo` anima todas as cenas com
-personagem. Modelo em `VIDEO_MODEL` no `.env` (ou `--modelo`); padrão desde 2026-10-24:
-**`vidu/viduq2-pro-fast_img2video`** (Alibaba Model Studio, Singapura).
+Image-to-video: a imagem da cena vira o primeiro quadro de um clipe **curto** em que os personagens se mexem. O custo
+cai gerando menos segundos: clipe = min(tempo da cena na tela, `ANIMAR_MAX_SEG`, padrão 5 s), na menor duração que
+o modelo aceita e que cubra esse alvo. Se a cena fica mais tempo na tela, a montagem segura o último quadro sob o
+mesmo Ken Burns das imagens, sem corte visível.
 
-| Modelo | Duração do clipe | US$ (720p) | Fazenda: híbrido / tudo |
-|---|---|---|---|
-| `vidu/viduq2-pro-fast_img2video` (padrão) | tamanho da cena na tela, 1–10 s | 0,016/s | 58 s ≈ **0,93** / 180 s ≈ **2,88** |
-| `wan2.6-i2v-flash` | tamanho da cena, 2–15 s | 0,025/s | 73 s ≈ 1,83 / 195 s ≈ 4,88 (não liberado em Singapura na conta do dono) |
-| `gemini-omni-1.1-flash` | sempre \~10 s | \~1,02/clipe | 8,12 / \~24 |
+- `--modo hibrido` (padrão): hook, 1ª virada com personagem e a cena do cliffhanger/desfecho de cada parte.
+- `--modo tudo`: todas as cenas com personagem, **menos as de contexto** (plano de ambiente fica com imagem +
+  Ken Burns). `--cenas P:C` escolhe cenas avulsas.
+- `--boomerang`: em cenas de escalada/contexto, um clipe de metade do tempo tocado em vai-e-volta (4 s cobrem 8 s
+  de tela, mesmo custo). Nunca em hook, virada ou cliffhanger. O clipe da API fica em `cena_XX_original.mp4`.
+- Só cenas com personagem: no close de um objeto o modelo inventa uma pessoa (regra da bíblia).
+
+Fornecedor em `ANIMAR_PROVIDER` e modelo em `ANIMAR_MODEL` no `.env` (ou `--provedor`/`--modelo`):
+
+| `ANIMAR_PROVIDER` | Modelo padrão | Durações | Preço (720p) | Fazenda: híbrido / tudo | Estado (2026-10-24) |
+|---|---|---|---|---|---|
+| **`wavespeed`** (padrão) | `vidu/q2-pro/image-to-video-fast` | 1–8 s | US$ 0,04 por clipe + 0,01/s além do 1º | **US$ 0,61** / **1,65** (1,57 com `--boomerang`) | em uso: fazenda animada (21 clipes) |
+| `dashscope` | `vidu/viduq2-pro-fast_img2video` | 1–10 s | US$ 0,016/s | 0,59 / 1,63 | em espera: 403 `AccessDenied.Unpurchased` |
+| `veo` | `veo-3.1-lite-generate-preview` | 4, 6 ou 8 s | US$ 0,05/s | 2,10 / 6,00 (teto 4 s: 1,60 / 4,20) | fora: 404 "no longer available" |
+| `omni` | `gemini-omni-1.1-flash` | sempre \~10 s | \~US$ 1,02/clipe | 8,12 / \~24 | funciona, mas caro |
 
 ```bash
-python src/animar_cenas.py --pasta output/<data>-<slug> --dry-run   # plano, prompts e custo
-python src/animar_cenas.py --pasta output/<data>-<slug>             # gera (pede confirmação)
-python src/animar_cenas.py --pasta output/<data>-<slug> --cenas 3:0 --sim   # refaz/gera só uma cena
-python src/run.py --pasta output/<data>-<slug> --animar hibrido --sim       # dentro da esteira
+python src/animar_cenas.py --pasta output/<data>-<slug> --dry-run             # plano, custo e tabela por modo
+python src/animar_cenas.py --pasta output/<data>-<slug> --cenas 1:0 --sim    # um clipe de teste
+python src/animar_cenas.py --pasta output/<data>-<slug> --modo tudo          # gera (pede confirmação)
+python src/montar_video.py --pasta output/<data>-<slug> --sobrescrever        # remonta com os clipes
+python src/run.py --pasta output/<data>-<slug> --animar tudo --sim           # dentro da esteira
 ```
 
 - Prompt = `prompt_imagem` da cena + direção do bloco (seção "Movimento por bloco" da bíblia) + regra do tema
-  (`frutas`: a cabeça é a fruta, sem humanos). Só cenas com personagem: close de objeto vira gente inventada.
-- Saída: `clipes/parte_N/cena_XX.mp4` e `clipes/clipes.json` (prompt e custo real de cada clipe). Nunca refaz.
+  (`frutas`: a cabeça é a fruta, sem humanos).
+- Saída: `clipes/parte_N/cena_XX.mp4` e `clipes/clipes.json` (modelo, duração pedida, duração real, custo). Nunca
+  refaz. `--saida` grava em outra pasta e `montar_video.py --clipes <pasta> --saida <pasta>` monta a partir dela,
+  para comparar fornecedores sem apagar nada.
 - Revise cada clipe (folha de quadros). Clipe ruim: apague o `.mp4` (a cena volta ao Ken Burns) e marque
   `descartado` no `clipes.json`; para tentar de novo, rode `--cenas PARTE:CENA`.
-- A montagem toca o clipe sem o som dele, a partir do ponto em que a cena começa; se a cena durar mais que o
-  clipe, segura o último quadro sob um zoom lento. Remonte com `montar_video.py --sobrescrever`.
+- Toda chamada imprime o custo estimado e pede confirmação (`--sim` pula).
 
-### Model Studio (Alibaba): Vidu e Wan
+### WaveSpeed (padrão)
+
+1. Conta em https://wavespeed.ai, crédito pré-pago (Billing / Top up) e uma API key (API Keys).
+2. No `.env`: `WAVESPEED_API_KEY=<chave>`.
+3. A esteira sobe a imagem (`/api/v3/media/upload/binary`), cria a tarefa (`bgm: false`, sem música), consulta a cada
+   3 s e baixa o MP4 sem mandar a chave. Clipe 9:16 de 720p, 24 fps, sem som e, no teste, sem marca d'água.
+
+### Model Studio (Alibaba): Vidu e Wan (em espera)
 
 1. Conta em https://www.alibabacloud.com (internacional), **Model Studio** na região **Singapura**, serviço ativado
    (pagamento por uso, com meio de pagamento) e uma **API key** (`sk-…`, do Model Studio; não é a AccessKey `LTAI…`).
@@ -156,8 +175,7 @@ python src/montar_video.py --pasta output/<data>-<slug> --clipes clipes_vidu --s
   No console do Model Studio (Singapura), ative o serviço (pagamento por uso, com meio de pagamento cadastrado) e
   confira se o modelo aparece liberado na lista. O `wan2.6-i2v-flash` não está disponível em Singapura na conta do
   dono (2026-10-24).
-- `VIDEO_MODEL=<modelo>` no `.env` troca o padrão de vez (inclusive no `run.py --animar`), ex.:
-  `VIDEO_MODEL=gemini-omni-1.1-flash` volta ao Omni.
+- Para usar: `ANIMAR_PROVIDER=dashscope` no `.env` (e `ANIMAR_MODEL`, se não for o Vidu).
 
 ## O que a etapa 3 entrega
 
