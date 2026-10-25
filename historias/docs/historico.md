@@ -3,6 +3,13 @@
 O que mudou, por quê e quanto custou. Mais novo primeiro. Datas em horário de Brasília.
 Decisões vigentes e armadilhas ficam no `CLAUDE.md`; comandos no `README.md`.
 
+## 2026-10-25 (noite) — primeira história oficial
+
+- PR #11 mesclado na `main` (vozes por personagem + 9 correções do diagnóstico).
+- A pedido do dono, "A Vergonha de Dona Pimenta" passa a ser a **primeira história oficial**; os vídeos de teste que
+  restavam em `validacao/` (joias, pasta preta, falsa venda, mercearia e as três versões da fazenda) foram apagados
+  (lixeira do Drive, 30 dias). Ficam as duas versões da Dona Pimenta e `vozes_amostras/`.
+
 ## 2026-10-25 (tarde) — diagnóstico da esteira: 9 correções
 
 Diagnóstico do dono sobre "A Vergonha de Dona Pimenta"; todas aplicadas no PR #11.
