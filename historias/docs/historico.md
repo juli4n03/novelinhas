@@ -3,6 +3,27 @@
 O que mudou, por quê e quanto custou. Mais novo primeiro. Datas em horário de Brasília.
 Decisões vigentes e armadilhas ficam no `CLAUDE.md`; comandos no `README.md`.
 
+## 2026-10-25 — recomeço com vozes por personagem
+
+- **Limpeza:** a pedido do dono, todas as histórias anteriores foram apagadas no Mac (`output/`) e em `historias/`
+  do Drive (lixeira, 30 dias). Os vídeos prontos continuam em `validacao/`.
+- **Vozes por personagem** (handoff do dono): a protagonista narra; os outros personagens têm falas curtas com a
+  própria voz (edge-tts: Francisca, Thalita, Antonio + rate/pitch). Bíblia: "Vozes (elenco fixo)", regras de fala e
+  "Cores das falas". Roteiro com `falas` por cena e `[FALA]` na narração; segmentos com `falante`; voz por falante
+  com 150/250 ms em volta das falas; legenda colorida com o nome; boca em movimento nos clipes de fala (sem
+  sincronia). Amostras aprovadas pelo dono (`validacao/vozes_amostras/`).
+- **Armadilha nova:** o campo `falas` passou o esquema do limite de complexidade da API (400 genérico); tirar os
+  limites das hashtags resolveu (bisseção).
+- **Primeiro roteiro** ("O Triciclo da Discórdia") descartado: 1–2 falas por parte, fala entre aspas na narração e
+  partes de 91–93 s. Gerador ajustado (3 a 5 falas, hook/cliffhanger da vilã, avisos de citação e de poucas falas,
+  2,6 palavras/s).
+- **História:** "A Vergonha de Dona Pimenta" (A Sogra, frutas; batidas de "A vergonha da sogra…", com uma carretinha
+  de carga no lugar da geladeira). 4/4/3 falas, partes de 85 / 79 / 75 s. Imagens: 24 + 5 refeitas (humanos e uma
+  criança na multidão; documento legível), US$ 0,98. Clipes WaveSpeed modo tudo: 18 + 1 refeito, US$ 1,49; P2 c03
+  cortado em 2,0 s e P2 c02 descartado (mão humana inventada nas duas tentativas). Drive:
+  `historias/2026-10-25-a-vergonha-de-dona-pimenta/` e `validacao/…-VOZES-tudo/`. Título ainda a trocar (ecoa a
+  referência).
+
 ## 2026-10-24 (noite) — clipes curtos e WaveSpeed
 
 Mudança de rumo pedida pelo dono: o custo da animação tem de cair **gerando menos segundos**.
