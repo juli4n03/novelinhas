@@ -3,3 +3,6 @@
 
 # worktrees e configurações locais do Claude Code
 .claude/
+
+# acervo de vídeos de referência (estudo; nunca vai para o GitHub)
+historias/referencias/acervo/
