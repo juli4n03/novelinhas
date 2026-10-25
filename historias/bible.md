@@ -189,6 +189,16 @@ falante pequena acima da legenda; áudio normalizado e com limitador de pico.
   "-1.5"
 - `release_ducking` — Volta da trilha depois da voz (ms):
   "250"
+- `sfx_hook` — Efeito sonoro em 0 s, de `assets/sfx/` ("nenhum" = sem efeito):
+  "impacto"
+- `corte_hook` — Primeiro corte (para o close) até este segundo:
+  "2.5"
+- `palavras_legenda_hook` — Palavras por legenda no hook (o resto da parte usa 3):
+  "2"
+- `dur_pergunta_tela` — Quanto tempo a pergunta do hook fica no alto da tela (s):
+  "3.0"
+- `topo_pergunta` — Topo da pergunta na tela (px a partir do alto):
+  "300"
 
 ## Vozes do diálogo (Gemini TTS)
 
@@ -272,6 +282,20 @@ Palavras por parte: 170 a 230, contando CTA e pergunta final, que também são n
   - Ruim: "Hoje vou contar uma história que mudou minha vida."
   - Ruim: "Minha cunhada jogou um teste de gravidez positivo na minha mesa de costura e mandou eu arrumar as malas." (longo demais: 6s)
 - Preferir verbos no passado perfeito, fatos consumados.
+- **Lacuna concreta nos primeiros ~2 s** (as 5 ou 6 primeiras palavras): um número, valor, hora, objeto ou
+  acusação que abre uma pergunta na cabeça de quem assiste. Referências do acervo (2026-10-25): "3 e 12 da
+  manhã… você recebeu um Pix de 4 mi…", "Seu pai me ligou perguntando se você já quer voltar pra casa".
+  - Bom: "Minha sogra levou a carretinha que EU paguei." (objeto + quem pagou: quem fica com ela?)
+  - Fraco: "Minha sogra sempre foi uma pessoa difícil." (sem objeto, sem pergunta)
+- **Imagem do hook = ação física no auge**, algo acontecendo (puxando, jogando, arrancando, gritando com o
+  dedo apontado), nunca pose ou personagem parado olhando. É o primeiro quadro do vídeo.
+- **Pergunta na tela** (`pergunta_tela` de cada parte): até 6 palavras, termina em "?", é a dúvida que o hook
+  abre, sem entregar a resposta nem a virada. Fica no alto da tela nos 3 primeiros segundos; convida a
+  "adivinhar" e a ficar até o fim (o vídeo de 2,9 mi do acervo é só uma pergunta na tela + promessa de
+  revelação). Ex.: "QUEM PAGOU A CARRETINHA?", "ELA VAI DESCOBRIR?". Diferente da `pergunta_engajamento`
+  (opinião, vai no post e no comentário fixado).
+- Na montagem (seção "Preset de edição"): efeito sonoro de impacto em 0 s (som antes ou junto da primeira
+  palavra), corte para close até 2,5 s e legenda de no máximo 2 palavras no hook.
 
 ## CTA (fim de cada parte)
 

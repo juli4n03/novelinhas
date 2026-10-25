@@ -3,6 +3,22 @@
 O que mudou, por quê e quanto custou. Mais novo primeiro. Datas em horário de Brasília.
 Decisões vigentes e armadilhas ficam no `CLAUDE.md`; comandos no `README.md`.
 
+## 2026-10-25 (noite) — regras de hook pelo acervo de referências
+
+- Ferramenta `referencias/baixar.py` (PR #13): 4 vídeos no acervo (@novelinhafrute, @storysanimateds,
+  @stickerzeiros e @colorroyale, este só pelo gancho). Análise dos 0–3 s (quadros + transcrição do Gemini, free tier):
+  os melhores têm ação no quadro 0, som antes ou junto da 1ª palavra, lacuna concreta em ~2 s e pergunta/placar na tela.
+- Bíblia, "Regras de hook": lacuna concreta, imagem do hook em ação, `pergunta_tela` (até 6 palavras, "?"); "Preset
+  de edição": `sfx_hook`, `corte_hook` 2,5 s, `palavras_legenda_hook` 2, `dur_pergunta_tela` 3 s, `topo_pergunta`.
+- Roteiro: campo `pergunta_tela` por parte (os dois formatos) + aviso. O esquema estourou o limite de complexidade
+  de novo (400); bisseção: tirar `minItems`/`maxItems` das cenas resolve. Corrigido o falso positivo "imagem com
+  criança" causado pelo "no children" do sufixo das frutas.
+- Montagem: impacto em 0 s, 1º corte para close até 2,5 s, legendas de até 2 palavras no hook (sem "DA" sozinho),
+  pergunta no alto de 0 a 3 s.
+- Dona Pimenta: `pergunta_tela` acrescentada à mão (registrada em `correcoes`; backup `roteiro_v2.json`) e
+  `video_v3/` renderizada: corte do hook aos 2,06 s (P1) e 2,01 s (P2); P3 troca de imagem aos 2,7 s; -14,0 a
+  -14,6 LUFS, -1,9 dBTP (iguais à v2). Sem gasto.
+
 ## 2026-10-25 (noite) — primeira história oficial
 
 - PR #11 mesclado na `main` (vozes por personagem + 9 correções do diagnóstico).
