@@ -146,27 +146,49 @@ Formato lido pelo código: voz | rate | pitch.
 
 ## Cores das falas
 
-Cor da legenda de cada fala (o nome do personagem em caixa alta vem antes da fala, na mesma cor). A narração
-fica na cor padrão da legenda. Formato `#RRGGBB`, lido pelo código.
+Cor da etiqueta com o nome do personagem, numa caixinha acima da legenda da fala. O texto da fala fica branco,
+como a narração (a cor no texto inteiro competia com a leitura). Formato `#RRGGBB`, lido pelo código.
 
-- `protagonista` — Protagonista (fala direta; branco, como a narração):
-  "#FFFFFF"
-- `cunhada` — Cunhada (berinjela, roxo):
-  "#C77DFF"
-- `irmao` — Irmão (abacaxi, dourado):
-  "#FFC83D"
-- `aliada` — Aliada (abóbora, laranja):
-  "#FF9A3C"
-- `sogra` — Sogra (pimenta, vermelho):
-  "#FF5A4E"
-- `marido` — Marido (batata, bege):
-  "#E8C9A0"
-- `outra` — A outra (morango, rosa):
-  "#FF7EB6"
-- `patriarca` — Patriarca (milho, amarelo-claro):
-  "#FFF2A8"
+- `protagonista` — Protagonista (Chuchu; fala direta; verde-chuchu):
+  "#8FCB6B"
+- `sogra` — Sogra (Dona Pimenta, vermelho):
+  "#E8413A"
+- `marido` — Marido (Pimentão, verde):
+  "#3FA34D"
+- `cunhada` — Cunhada (Pimenta-Biquinho, amarelo-ouro):
+  "#E0A21B"
+- `irmao` — Irmão (Chuchu-de-Espinho, azul):
+  "#3D8BD9"
+- `aliada` — Aliada (Dona Abóbora, laranja):
+  "#F07F1F"
+- `outra` — A outra (Morango, rosa):
+  "#E8558F"
+- `patriarca` — Patriarca (Seu Chuchu, mostarda):
+  "#B8A030"
 - `figurante` — Figurante (cinza):
-  "#C8C8C8"
+  "#7A7A7A"
+
+## Preset de edição
+
+Lido por `montar_video.py`. Legenda grande e com contorno grosso (leitura no celular sem som); etiqueta do
+falante pequena acima da legenda; áudio normalizado e com limitador de pico.
+
+- `fonte` — Fonte da legenda e das cartelas:
+  "Arial Black"
+- `tamanho_legenda` — Tamanho da legenda (px, em 1080x1920):
+  "100"
+- `contorno_legenda` — Contorno preto da legenda (px):
+  "9"
+- `topo_legenda` — Topo da legenda (px a partir do alto; ela cresce para baixo se quebrar a linha):
+  "1220"
+- `tamanho_nome` — Tamanho da etiqueta do falante (px):
+  "46"
+- `lufs` — Loudness integrado (LUFS):
+  "-14"
+- `pico_real` — Teto de pico (dBTP), garantido por limitador depois do loudnorm:
+  "-1.5"
+- `release_ducking` — Volta da trilha depois da voz (ms):
+  "250"
 
 ## Vozes do diálogo (Gemini TTS)
 

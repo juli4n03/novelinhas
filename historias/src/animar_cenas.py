@@ -7,7 +7,8 @@ bloco (seção "Movimento por bloco" da bíblia). A voz é a nossa: a montagem d
 ficar mais tempo na tela que o clipe, segura o último quadro sob o mesmo Ken Burns das imagens.
 
 O custo cai gerando menos segundos: clipe = min(tempo da cena na tela, ANIMAR_MAX_SEG [5 s]), arredondado para a
-menor duração que o modelo aceita e que cubra esse alvo. Com --boomerang, cenas de bloco escalada/contexto usam um
+menor duração que o modelo aceita e que cubra esse alvo. Cena com fala: alvo = duração da 1ª fala + 0,4 s, porque a
+montagem segura o 1º quadro e só solta o clipe 0,2 s antes da fala (a boca mexe enquanto o personagem fala). Com --boomerang, cenas de bloco escalada/contexto usam um
 clipe de metade do tempo tocado em vai-e-volta (ex.: 4 s cobrem 8 s de tela sem custo extra).
 
 Fornecedor e modelo (.env ou flags):
@@ -63,6 +64,7 @@ PROVEDOR_PADRAO = "wavespeed"
 MODELO_PADRAO = {"wavespeed": "vidu/q2-pro/image-to-video-fast", "veo": "veo-3.1-lite-generate-preview",
                  "dashscope": "vidu/viduq2-pro-fast_img2video", "omni": "gemini-omni-1.1-flash"}
 MAX_SEG_PADRAO = 5          # ANIMAR_MAX_SEG: teto do clipe pedido, em segundos
+FOLGA_FALA = 0.4            # cena com fala: clipe = fala + 0,2 s antes + 0,2 s depois (montar_video.ANTECIPA_CLIPE)
 BLOCOS_BOOMERANG = {"escalada", "contexto"}   # nunca em hook, virada ou cliffhanger
 BLOCOS_SO_IMAGEM = {"contexto"}               # no modo tudo: plano de ambiente fica com imagem + Ken Burns
 NAO_ANTAGONISTAS = {"protagonista", "aliada", "patriarca", "figurante"}   # quem fala sem ser o "vilão" da cena
@@ -207,6 +209,14 @@ def segundos_na_tela(tempos_parte: dict | None, cena: int) -> float:
     return sum(s["fim"] - s["inicio"] for s in tempos_parte["segmentos"] if s["cena"] == cena) or 5.0
 
 
+def segundos_de_fala(tempos_parte: dict | None, cena: int) -> float | None:
+    """Duração da 1ª fala de personagem na cena + a folga em volta (a montagem toca o clipe a partir dela)."""
+    for s in (tempos_parte or {}).get("segmentos", []):
+        if s["cena"] == cena and (s["tipo"] == "fala" or s.get("falante", "protagonista") != "protagonista"):
+            return s["fim"] - s["inicio"] + FOLGA_FALA
+    return None
+
+
 def montar_prompt(prompt_imagem: str, direcao: str, regra_tema: str = "", limite: int | None = None,
                   falantes: list[str] | None = None) -> str:
     """Prompt do clipe. Cena com fala (nível A de boca): pede boca em movimento, sem áudio nem sincronia."""
@@ -233,8 +243,10 @@ def planejar(roteiro: dict, tempos: dict, modo: str, escolhidas: set | None, boo
         cenas = sorted(c for (q, c) in escolhidas if q == n) if escolhidas else escolher_cenas(p, modo, com_fala)
         for i in cenas:
             bloco, tela = bloco_da_cena(p, i), segundos_na_tela(tempos.get(n), i)
-            vai_volta = boomerang and bloco in BLOCOS_BOOMERANG
-            duracao = duracao_clipe(provedor, modelo, min(tela / 2 if vai_volta else tela, max_seg))
+            fala = segundos_de_fala(tempos.get(n), i)
+            vai_volta = boomerang and bloco in BLOCOS_BOOMERANG and fala is None
+            alvo = min(fala, tela) if fala else (tela / 2 if vai_volta else tela)
+            duracao = duracao_clipe(provedor, modelo, min(alvo, max_seg))
             itens.append({"parte": n, "cena": i, "bloco": bloco, "tela": tela, "duracao": duracao,
                           "boomerang": vai_volta})
     return itens
