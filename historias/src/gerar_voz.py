@@ -34,7 +34,7 @@ from dotenv import load_dotenv
 
 from gerar_roteiro import (
     BIBLE, HTTP_INTERACTIONS, MAX_SEGUNDOS, MAX_SEGUNDOS_HOOK, MIN_SEGUNDOS, PALAVRAS_POR_SEGUNDO, RAIZ, TENTATIVAS_API,
-    codigo_http, contar_palavras, cota_diaria_esgotada, erro_transitorio, ler_itens, ultima_historia,
+    codigo_http, contar_palavras, cota_diaria_esgotada, erro_transitorio, ler_itens, ler_vozes, ultima_historia,
 )
 
 VOZ_PADRAO = "pt-BR-FranciscaNeural"
@@ -42,6 +42,8 @@ VELOCIDADE_PADRAO = "+0%"
 TENTATIVAS = 3
 MODELO_TTS = "gemini-3.8-flash-tts"   # free tier na chave de texto (página de preços, 2026-10-23)
 PAUSA_ENTRE_FALAS = 0.15              # s de silêncio na troca de turno
+PAUSA_ANTES_FALA, PAUSA_DEPOIS_FALA = 0.15, 0.25   # narração com falas: o edge-tts emenda seco demais
+FRASE_AMOSTRA = "Essa casa nunca foi sua."
 ANCORA_VOZ = "keep exactly the same voice, gender and timbre this character always has"
 RODADAS_CHECAGEM = 2                  # quantas vezes refazer falas com voz trocada
 PALAVRAS_POR_SEGUNDO_DIALOGO = 1.5    # Gemini TTS com emoção, medido em 2026-10-23 (1,3-1,4 em falas dramáticas)
@@ -53,7 +55,7 @@ def duracao_mp3(audio: bytes) -> float:
     return MP3(io.BytesIO(audio)).info.length
 
 
-async def sintetizar(texto: str, voz: str, velocidade: str) -> tuple[bytes, list[dict]]:
+async def sintetizar(texto: str, voz: str, velocidade: str, tom: str = "+0Hz") -> tuple[bytes, list[dict]]:
     """Um trecho de texto -> (mp3, palavras com início/fim em segundos relativos ao trecho)."""
     import aiohttp
     import edge_tts
@@ -62,7 +64,7 @@ async def sintetizar(texto: str, voz: str, velocidade: str) -> tuple[bytes, list
     for tentativa in range(1, TENTATIVAS + 1):
         try:
             # boundary="WordBoundary": o padrão da 7.x é por frase; legenda precisa do tempo de cada palavra.
-            com = edge_tts.Communicate(texto, voz, rate=velocidade, boundary="WordBoundary")
+            com = edge_tts.Communicate(texto, voz, rate=velocidade, pitch=tom, boundary="WordBoundary")
             audio, palavras = bytearray(), []
             async for ev in com.stream():
                 if ev["type"] == "audio":
@@ -79,14 +81,48 @@ async def sintetizar(texto: str, voz: str, velocidade: str) -> tuple[bytes, list
             await asyncio.sleep(espera)
 
 
-async def gerar_parte(parte: dict, voz: str, velocidade: str) -> tuple[bytes, dict]:
-    """Sintetiza segmento por segmento e emenda os mp3 (taxa constante, então a emenda é direta)."""
-    audio_parte, segmentos, t = bytearray(), [], 0.0
+def silencio_mp3(ffmpeg: str, segundos: float) -> bytes:
+    """Silêncio no formato do edge-tts (MP3 24 kHz mono 48 kbps), para emendar entre segmentos.
+
+    O MP3 tem enchimento do codificador e quadros de 24 ms: pedir 0,15 s rende ~0,22 s. Mede e desconta a sobra.
+    """
+    def gerar(t: float) -> bytes:
+        return subprocess.run([ffmpeg, "-v", "error", "-f", "lavfi", "-i", "anullsrc=r=24000:cl=mono", "-t", f"{t:.3f}",
+                               "-c:a", "libmp3lame", "-b:a", "48k", "-write_xing", "0", "-f", "mp3", "pipe:1"],
+                              capture_output=True, check=True).stdout
+
+    audio = gerar(segundos)
+    sobra = duracao_mp3(audio) - segundos
+    return gerar(max(segundos - sobra, 0.02)) if sobra > 0.02 else audio
+
+
+def e_fala(s: dict) -> bool:
+    """Dito por um personagem (fala direta, ou hook/cliffhanger de outro papel), não pela narração."""
+    return s["tipo"] == "fala" or s.get("falante", "protagonista") != "protagonista"
+
+
+async def gerar_parte(parte: dict, elenco: dict[str, tuple[str, str, str]], silencios: dict[str, bytes]
+                      ) -> tuple[bytes, dict]:
+    """Sintetiza segmento por segmento, cada um com a voz do falante, e emenda os mp3 (taxa constante).
+
+    Pausas: 150 ms antes de uma fala, 250 ms depois dela (o edge-tts emenda seco demais).
+    """
+    audio_parte, segmentos, t, anterior = bytearray(), [], 0.0, None
     for s in parte["segmentos"]:
-        audio, palavras = await sintetizar(s["texto"], voz, velocidade)
+        falante = s.get("falante", "protagonista")
+        voz, velocidade, tom = elenco.get(falante, elenco["protagonista"])
+        pausa = (silencios.get("depois_fala") if anterior is not None and e_fala(anterior) and not e_fala(s)
+                 else silencios.get("antes_fala") if anterior is not None and e_fala(s) else None)
+        if pausa:
+            audio_parte += pausa
+            t += duracao_mp3(pausa)
+        audio, palavras = await sintetizar(s["texto"], voz, velocidade, tom)
         dur = duracao_mp3(audio)
         segmentos.append({
             **s,
+            "falante": falante,
+            "voz": f"{voz} | {velocidade} | {tom}",
+            **({"efeito": "gravacao"} if falante == "patriarca" else {}),   # eco + passa-baixa na montagem
             "inicio": round(t, 3),
             "fim": round(t + dur, 3),
             "palavras": [
@@ -96,7 +132,27 @@ async def gerar_parte(parte: dict, voz: str, velocidade: str) -> tuple[bytes, di
         })
         audio_parte += audio
         t += dur
-    return bytes(audio_parte), {"numero": parte["numero"], "duracao": round(t, 2), "segmentos": segmentos}
+        anterior = s
+    por_falante = {}
+    for s in segmentos:   # palavras/s por voz: a estimativa de duração do roteiro usa a média da narradora
+        n, d = por_falante.get(s["falante"], (0, 0.0))
+        por_falante[s["falante"]] = (n + contar_palavras(s["texto"]), d + s["fim"] - s["inicio"])
+    return bytes(audio_parte), {"numero": parte["numero"], "duracao": round(t, 2), "segmentos": segmentos,
+                                "palavras_por_segundo_por_falante": {f: round(n / d, 2) for f, (n, d) in
+                                                                     por_falante.items() if d}}
+
+
+async def gerar_amostras(elenco: dict[str, tuple[str, str, str]], frase: str, pasta: Path) -> list[Path]:
+    """Uma amostra por papel com a mesma frase, para ouvir se os timbres se distinguem."""
+    pasta.mkdir(parents=True, exist_ok=True)
+    arquivos = []
+    for papel, (voz, velocidade, tom) in elenco.items():
+        audio, _ = await sintetizar(frase, voz, velocidade, tom)
+        arq = pasta / f"amostra_{papel}.mp3"
+        arq.write_bytes(audio)
+        arquivos.append(arq)
+        print(f"  {papel:12} {voz:32} {velocidade:>4} {tom:>6} -> {arq.relative_to(RAIZ)} ({duracao_mp3(audio):.1f} s)")
+    return arquivos
 
 
 def sintetizar_gemini(cliente, texto: str, voz: str, estilo: str) -> tuple[bytes, int]:
@@ -239,12 +295,24 @@ def main() -> int:
     ap.add_argument("--sobrescrever", action="store_true", help="refaz a voz mesmo se voz/ já existir")
     ap.add_argument("--partes", type=int, nargs="+", help="refaz só estas partes (mantém as outras)")
     ap.add_argument("--sem-checagem", action="store_true", help="diálogo: não pede ao Gemini para conferir troca de voz")
+    ap.add_argument("--amostras", action="store_true",
+                    help="gera assets/vozes/amostra_<papel>.mp3 (uma por voz do elenco) e sai; não precisa de história")
+    ap.add_argument("--frase", default=FRASE_AMOSTRA, help=f"frase das amostras (padrão: \"{FRASE_AMOSTRA}\")")
     ap.add_argument("--dry-run", action="store_true", help="não chama o serviço de voz; só mostra o plano")
     args = ap.parse_args()
 
     load_dotenv(RAIZ / ".env")
-    voz = args.voz or os.environ.get("TTS_VOZ", VOZ_PADRAO)
-    velocidade = args.velocidade or os.environ.get("TTS_VELOCIDADE", VELOCIDADE_PADRAO)
+    # Elenco de vozes (narração + falas) da bíblia; --voz/--velocidade/TTS_* trocam só a narradora.
+    elenco = ler_vozes(BIBLE.read_text(encoding="utf-8"))
+    if "protagonista" not in elenco:
+        elenco["protagonista"] = (VOZ_PADRAO, VELOCIDADE_PADRAO, "+0Hz")
+    voz = args.voz or os.environ.get("TTS_VOZ") or elenco["protagonista"][0]
+    velocidade = args.velocidade or os.environ.get("TTS_VELOCIDADE") or elenco["protagonista"][1]
+    elenco["protagonista"] = (voz, velocidade, elenco["protagonista"][2])
+    if args.amostras:
+        print(f"Amostras do elenco (frase: \"{args.frase}\"):")
+        asyncio.run(gerar_amostras(elenco, args.frase, RAIZ / "assets" / "vozes"))
+        return 0
 
     pasta = args.pasta.resolve() if args.pasta else ultima_historia()
     if pasta is None or not (pasta / "roteiro.json").exists():
@@ -257,13 +325,16 @@ def main() -> int:
 
     destino = pasta / "voz"
     dialogo = roteiro.get("formato") == "dialogo"
-    vozes = ler_itens(BIBLE.read_text(encoding="utf-8"), "Vozes") if dialogo else {}
+    vozes = ler_itens(BIBLE.read_text(encoding="utf-8"), "Vozes do diálogo (Gemini TTS)") if dialogo else {}
     print(f"História: {roteiro['titulo']}  ({pasta.name})")
     if dialogo:
         usadas = sorted({s.get("falante", "?") for p in roteiro["partes"] for s in p["segmentos"]})
         print(f"Vozes (Gemini TTS): " + ", ".join(f"{f}={vozes.get(f, vozes.get('figurante'))}" for f in usadas))
     else:
-        print(f"Voz: {voz}  velocidade {velocidade}")
+        usadas = sorted({s.get("falante", "protagonista") for p in roteiro["partes"] for s in p["segmentos"]})
+        print(f"Narradora: {voz}  velocidade {velocidade}")
+        print("Falas (edge-tts): " + ", ".join(f"{f}={' '.join(elenco.get(f, elenco['protagonista']))}"
+                                                for f in usadas if f != "protagonista"))
 
     if args.dry_run:
         for p in roteiro["partes"]:
@@ -281,20 +352,27 @@ def main() -> int:
         anteriores = {p["numero"]: p for p in json.loads((destino / "tempos.json").read_text(encoding="utf-8"))["partes"]}
 
     cliente = ffmpeg = None
-    if dialogo:
-        from google import genai
+    silencios = {}
+    tem_falas = any(e_fala(s) for p in roteiro["partes"] for s in p["segmentos"])
+    if dialogo or tem_falas:
         from montar_video import INSTALAR_FFMPEG, achar_ffmpeg
 
         ffmpeg = achar_ffmpeg()
         if not ffmpeg:
             print(INSTALAR_FFMPEG, file=sys.stderr)
             return 1
+    if tem_falas and not dialogo:
+        silencios = {"antes_fala": silencio_mp3(ffmpeg, PAUSA_ANTES_FALA), "depois_fala": silencio_mp3(ffmpeg, PAUSA_DEPOIS_FALA)}
+    if dialogo:
+        from google import genai
+
         cliente = genai.Client(api_key=os.environ["GEMINI_API_KEY"], http_options=HTTP_INTERACTIONS)
         elenco = "; ".join(f"{p['nome']} ({p['papel']}, voz {vozes.get(p['papel'], vozes.get('figurante'))})"
                            for p in roteiro.get("personagens", []))
     destino.mkdir(exist_ok=True)   # só depois das checagens: pasta vazia bloquearia a próxima rodada
     tempos = {"voz": "gemini-tts" if dialogo else voz, "velocidade": None if dialogo else velocidade,
-              "vozes": vozes or None, "data": date.today().isoformat(), "partes": [], "avisos": []}
+              "vozes": vozes or ({p: " | ".join(v) for p, v in elenco.items()} if tem_falas else None),
+              "data": date.today().isoformat(), "partes": [], "avisos": []}
     for p in roteiro["partes"]:
         if args.partes and p["numero"] not in args.partes and p["numero"] in anteriores:
             tempos["partes"].append(anteriores[p["numero"]])
@@ -323,7 +401,7 @@ def main() -> int:
                 if not args.sem_checagem and ruins:
                     tempos["avisos"].append(f"Parte {p['numero']}: voz ainda trocada nas falas {ruins}; ouça e refaça com --partes")
         else:
-            audio, info = asyncio.run(gerar_parte(p, voz, velocidade))
+            audio, info = asyncio.run(gerar_parte(p, elenco, silencios))
             (destino / f"parte_{p['numero']}.mp3").write_bytes(audio)
         n = sum(contar_palavras(TAG_VOCAL.sub("", s["texto"])) for s in p["segmentos"])
         info["palavras_por_segundo"] = round(n / info["duracao"], 2)

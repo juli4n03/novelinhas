@@ -62,15 +62,29 @@ winget install Gyan.FFmpeg
 python src/gerar_roteiro.py --arquetipo sogra            # gera com a API
 python src/gerar_roteiro.py --arquetipo heranca --cta B  # testa o CTA alternativo
 python src/gerar_roteiro.py --arquetipo segredo --dry-run
+python src/gerar_roteiro.py --arquetipo sogra --tema frutas --inspiracao docs/inspiracoes/a-vergonha-da-sogra.md
 
+python src/gerar_voz.py --amostras                        # uma amostra por voz do elenco em assets/vozes/
 python src/gerar_voz.py                                   # voz do roteiro mais recente
 python src/gerar_voz.py --pasta output/<data>-<slug>      # de uma história específica
-python src/gerar_voz.py --voz pt-BR-ThalitaMultilingualNeural --velocidade +5%
+python src/gerar_voz.py --voz pt-BR-ThalitaMultilingualNeural --velocidade +5%   # troca só a narradora
 ```
 
-Voz padrão e velocidade ficam em `TTS_VOZ` / `TTS_VELOCIDADE` no `.env`. Se mudar, remeça as
-palavras por segundo (o `tempos.json` traz `palavras_por_segundo`) e atualize `PALAVRAS_POR_SEGUNDO`
-em `gerar_roteiro.py` — os limites de duração dependem dele.
+- `--inspiracao`: um `.md` com as batidas de um vídeo de referência (em `docs/inspiracoes/`). O modelo usa a
+  estrutura e o tipo de virada, com fatos, objetos e falas próprios (nada de enredo reconhecível).
+- **Vozes por personagem** (formato narração): a protagonista narra e os outros personagens têm falas curtas com a
+  própria voz. O elenco (edge-tts: voz | rate | pitch) fica na seção "Vozes (elenco fixo)" da bíblia; a cor da
+  legenda de cada fala, em "Cores das falas". Para ajustar um timbre, mude a bíblia e rode `--amostras` de novo:
+  `assets/vozes/amostra_<papel>.mp3` (mesma frase em todas) e `amostras_todas.mp3` (as 9 em sequência).
+- O roteiro marca com `[FALA]` onde cada fala entra na narração da cena; `roteiro.json` → `segmentos` traz
+  `falante` em todos os trechos. Avisos: fala com mais de 12 palavras, duas falas seguidas, mais de 30% da parte em
+  fala, falante sem voz ou fora do elenco, quem fala fora da imagem.
+- Na voz: 150 ms de silêncio antes de cada fala e 250 ms depois; o patriarca sai marcado `efeito: "gravacao"`
+  (eco e passa-baixa aplicados na montagem). `tempos.json` traz `falante`, `voz` e palavras/s por falante.
+
+Voz da narradora e velocidade podem ir em `TTS_VOZ` / `TTS_VELOCIDADE` no `.env` (o padrão é a `protagonista` da
+bíblia). Se mudar, remeça as palavras por segundo (o `tempos.json` traz `palavras_por_segundo`) e atualize
+`PALAVRAS_POR_SEGUNDO` em `gerar_roteiro.py` — os limites de duração dependem dele.
 
 ## Etapa 2 — imagens (custa dinheiro)
 

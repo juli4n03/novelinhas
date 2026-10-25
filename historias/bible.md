@@ -82,7 +82,69 @@ Mesmas regras de uso das fichas realistas (copiar a ficha exata, no máximo 2 po
 - `aliada` — Dona Abóbora (a vizinha acolhedora):
   "3D animated movie character, anthropomorphic round orange pumpkin head with a gray hair bun on top, kind eyes, elderly woman body wearing a plain white blouse under a floral apron"
 
-## Vozes
+## Vozes (elenco fixo)
+
+Formato `narracao`. A narradora é sempre a `protagonista`, em primeira pessoa. Entram **falas curtas dos outros
+personagens, cada um com a própria voz** (efeito de novela: a vilã humilha com a voz dela, a aliada consola com a
+dela). Cada papel tem uma voz fixa do edge-tts (grátis); o nome do personagem muda por história, a voz não.
+Formato lido pelo código: voz | rate | pitch.
+
+- `protagonista` — Narradora e protagonista:
+  "pt-BR-FranciscaNeural | +0% | +0Hz"
+- `aliada` — Aliada / vizinha (grave, lenta, acolhedora):
+  "pt-BR-FranciscaNeural | -8% | -10Hz"
+- `cunhada` — Cunhada (aguda, rápida, debochada):
+  "pt-BR-ThalitaMultilingualNeural | +8% | +4Hz"
+- `sogra` — Sogra (seca, pausada):
+  "pt-BR-ThalitaMultilingualNeural | -6% | -6Hz"
+- `outra` — A outra (sedutora, mais lenta):
+  "pt-BR-ThalitaMultilingualNeural | -4% | +0Hz"
+- `marido` — Marido (hesitante):
+  "pt-BR-AntonioNeural | -3% | +0Hz"
+- `irmao` — Irmão ganancioso (grave, arrogante):
+  "pt-BR-AntonioNeural | +3% | -10Hz"
+- `patriarca` — Patriarca (só em lembrança/gravação; grave, lento, com eco na montagem):
+  "pt-BR-AntonioNeural | -10% | -14Hz"
+- `figurante` — Autoridades (advogado, tabelião, delegado):
+  "pt-BR-AntonioNeural | +0% | -4Hz"
+
+### Regras de fala
+
+- Falas têm no máximo 12 palavras. Uma fala por vez; nunca duas falas seguidas sem pelo menos uma frase de
+  narração entre elas.
+- No máximo 30% das palavras de cada parte são falas. O resto é narração da protagonista.
+- A fala vem onde dói: humilhação, acusação, revelação. Contexto e transição são sempre narração.
+- Hook e cliffhanger podem ser fala de outro personagem (ex.: a cunhada abrindo a parte com a frase cruel). CTA,
+  pergunta e fechamento são sempre a narradora.
+- A protagonista também pode ter fala direta ("Eu respondi: ..."); como `falante: protagonista` a voz é a mesma da
+  narração e a legenda é que diferencia.
+- Toda cena com fala mostra quem fala: o falante entra nos `personagens` da cena (de preferência em close).
+
+## Cores das falas
+
+Cor da legenda de cada fala (o nome do personagem em caixa alta vem antes da fala, na mesma cor). A narração
+fica na cor padrão da legenda. Formato `#RRGGBB`, lido pelo código.
+
+- `protagonista` — Protagonista (fala direta; branco, como a narração):
+  "#FFFFFF"
+- `cunhada` — Cunhada (berinjela, roxo):
+  "#C77DFF"
+- `irmao` — Irmão (abacaxi, dourado):
+  "#FFC83D"
+- `aliada` — Aliada (abóbora, laranja):
+  "#FF9A3C"
+- `sogra` — Sogra (pimenta, vermelho):
+  "#FF5A4E"
+- `marido` — Marido (batata, bege):
+  "#E8C9A0"
+- `outra` — A outra (morango, rosa):
+  "#FF7EB6"
+- `patriarca` — Patriarca (milho, amarelo-claro):
+  "#FFF2A8"
+- `figurante` — Figurante (cinza):
+  "#C8C8C8"
+
+## Vozes do diálogo (Gemini TTS)
 
 Formato `dialogo`: voz fixa de cada papel no Gemini TTS (lista de vozes da API). `figurante` é a voz de
 autoridades e personagens sem ficha.

@@ -75,6 +75,8 @@ FORMATOS = ["narracao", "dialogo"]      # bíblia: "Formato diálogo"
 MIN_FALAS, MAX_FALAS = 16, 22
 MIN_PALAVRAS_DIALOGO, MAX_PALAVRAS_DIALOGO = 110, 150
 MAX_PALAVRAS_FALA = 12
+MAX_FRACAO_FALA = 0.30   # bíblia, "Regras de fala": no máximo 30% das palavras de cada parte em falas
+MARCA_FALA = "[FALA]"    # na narração da cena, onde entra cada fala (formato narração)
 MAX_PERSONAGENS_IMAGEM = 2
 CRIANCAS = re.compile(r"\b(child|children|kid|kids|boy|boys|girl|girls|baby|toddler|teen|teenager)\b", re.I)
 POLICIA = re.compile(r"pol[ií]cia|policia|delegad|viatura|pris[aã]o|algema", re.I)
@@ -133,6 +135,21 @@ def ler_estilos(bible: str, tema: str = "realista") -> dict[str, str]:
     return {chave: itens[chave + fim] for chave in ("cena", "referencia") if chave + fim in itens}
 
 
+def ler_vozes(bible: str) -> dict[str, tuple[str, str, str]]:
+    """papel -> (voz, rate, pitch) do edge-tts, da seção 'Vozes (elenco fixo)' da bíblia."""
+    vozes = {}
+    for papel, texto in ler_itens(bible, "Vozes (elenco fixo)").items():
+        campos = [c.strip() for c in texto.split("|")]
+        if len(campos) == 3:
+            vozes[papel] = tuple(campos)
+    return vozes
+
+
+def ler_cores_falas(bible: str) -> dict[str, str]:
+    """papel -> cor #RRGGBB da legenda das falas, da seção 'Cores das falas' da bíblia."""
+    return {p: c for p, c in ler_itens(bible, "Cores das falas").items() if re.fullmatch(r"#[0-9A-Fa-f]{6}", c)}
+
+
 def ler_tipos_justica(bible: str) -> list[str]:
     return re.findall(r"^- `(\w+)` — ", secao_bible(bible, "Tipos de justiça"), re.M)
 
@@ -155,8 +172,17 @@ def montar_esquema(papeis: list[str], justicas: list[str]) -> dict:
         "description": f"papéis das fichas que aparecem na imagem, separados por vírgula, no máximo "
                        f"{MAX_PERSONAGENS_IMAGEM}, entre: {', '.join(papeis)}. Vazio se nenhum.",
     }
+    # Falas da cena também em texto (mesmo motivo): "cunhada: texto || aliada: texto"; o código converte em
+    # normalizar_falas(). A narração marca com [FALA] onde cada fala entra.
+    falas = {
+        "type": "string",
+        "description": f"falas de outros personagens nesta cena, na ordem, no formato 'papel: texto' separadas por "
+                       f"' || ' (papéis: {', '.join(papeis + ['figurante'])}). Vazio se não houver fala.",
+    }
+    falante = {"type": "string", "enum": papeis + ["figurante"]}
     cena = objeto({
         "narracao": texto,
+        "falas": falas,
         "bloco": {"type": "string", "enum": BLOCOS},
         "personagens": papeis_imagem,
         "prompt_imagem": texto,
@@ -164,10 +190,12 @@ def montar_esquema(papeis: list[str], justicas: list[str]) -> dict:
     parte = objeto({
         "numero": {"type": "integer", "minimum": 1, "maximum": TOTAL_PARTES},
         "hook": texto,
+        "falante_hook": falante,
         "personagens_hook": papeis_imagem,
         "prompt_imagem_hook": texto,
         "cenas": {"type": "array", "minItems": MIN_CENAS, "maxItems": MAX_CENAS, "items": cena},
         "cliffhanger": texto,
+        "falante_cliffhanger": falante,
         "pergunta_engajamento": texto,
         "legenda_post": texto,
         "hashtags": {"type": "array", "minItems": 5, "maxItems": 8, "items": texto},
@@ -358,7 +386,19 @@ def regra_nomes(tema: str) -> str:
             if tema == "frutas" else "Nomes de personagens brasileiros comuns.")
 
 
-def montar_prompt(arquetipo: str, cta: str, anteriores: list[dict], estilo_cena: str, tema: str = "realista") -> str:
+def bloco_inspiracao(inspiracao: str) -> str:
+    if not inspiracao.strip():
+        return ""
+    return (
+        "\nESTRUTURA DE REFERÊNCIA (de um vídeo de sucesso do nicho). Use as MESMAS batidas, o mesmo tipo de\n"
+        "conflito e o mesmo tipo de virada, mas com fatos, objetos, cenários, nomes e falas NOSSOS: nada de\n"
+        "copiar frases, situações específicas ou detalhes reconhecíveis (risco de conteúdo não original).\n"
+        f"=== REFERÊNCIA ===\n{inspiracao.strip()}\n=== FIM DA REFERÊNCIA ===\n"
+    )
+
+
+def montar_prompt(arquetipo: str, cta: str, anteriores: list[dict], estilo_cena: str, tema: str = "realista",
+                  inspiracao: str = "") -> str:
     bible = BIBLE.read_text(encoding="utf-8")
     exemplo_cta = CTA[cta].format(proxima=2)
     return f"""Você é o roteirista do canal "Histórias que Ninguém Conta".
@@ -367,7 +407,7 @@ Siga rigorosamente a bíblia do canal abaixo. Ela não é sugestão, é regra.
 === BÍBLIA DO CANAL ===
 {bible}
 === FIM DA BÍBLIA ===
-{bloco_historico(anteriores, tema)}
+{bloco_historico(anteriores, tema)}{bloco_inspiracao(inspiracao)}
 TAREFA: escreva UMA história original do arquétipo "{ARQUETIPOS[arquetipo]}", em {TOTAL_PARTES} partes,
 com as fichas da seção "{secao_fichas(tema)}".
 
@@ -382,8 +422,20 @@ Regras de saída:
   visual da bíblia (ou "figurante" para autoridades e personagens sem ficha) e o "nome".
 - "tipo_justica": o tipo principal de justiça (lista da bíblia); "envolve_policia": se há
   polícia, delegado ou prisão em qualquer parte.
+- FALAS (seção "Vozes (elenco fixo)" da bíblia): a protagonista narra, mas os outros personagens falam
+  com a própria voz nos momentos de humilhação, acusação e revelação. Siga as "Regras de fala": cada fala
+  com até {MAX_PALAVRAS_FALA} palavras; nunca duas falas seguidas sem narração entre elas; no máximo
+  {int(MAX_FRACAO_FALA * 100)}% das palavras de cada parte em falas; contexto e transição sempre narrados; CTA e pergunta nunca
+  são fala. Em cada cena:
+    "falas": as falas da cena no formato "papel: texto", separadas por " || " (vazio se não houver);
+    na "narracao", marque com [FALA] o ponto exato em que cada fala entra, na mesma ordem.
+  Exemplo de cena: "narracao": "Ela entrou na cozinha sem bater e olhou o bolo. [FALA] Eu engoli o choro
+  e continuei mexendo a panela.", "falas": "sogra: Isso aí é doce de pobre, minha filha."
+  Quem fala aparece na imagem: inclua o falante em "personagens" da cena (de preferência em close).
+  "falante_hook" e "falante_cliffhanger": quem diz o hook e o cliffhanger ("protagonista" quando é a
+  narradora; pode ser a vilã abrindo a parte com a frase cruel).
 - Cada parte tem de {MIN_CENAS} a {MAX_CENAS} cenas. Cada cena tem:
-    "narracao": o texto falado daquela cena,
+    "narracao": o texto narrado daquela cena (com [FALA] onde entram as falas),
     "bloco": o bloco da estrutura a que a cena pertence ({", ".join(BLOCOS)}),
     "personagens": os papéis (ids das fichas, ex.: "protagonista, sogra") que APARECEM na imagem,
       separados por vírgula, no máximo {MAX_PERSONAGENS_IMAGEM}; texto vazio quando a imagem mostra
@@ -511,27 +563,32 @@ def exemplo_dry_run(arquetipo: str, fichas: dict[str, str], estilo_cena: str) ->
     """Roteiro com tamanho realista para testar a esteira sem gastar chamada de API."""
     prompt = (f"{fichas['protagonista']}, wide establishing shot of the setting, "
               f"standing in a small countryside kitchen, {estilo_cena}")
-    narracoes = [
-        "Era sábado de manhã e eu estava na cozinha terminando o bolo quando ela entrou sem bater, olhando tudo de cima a baixo.",
-        "Ela passou o dedo na cobertura, fez cara de nojo e disse que filho dela merecia coisa melhor do que doce de pobre.",
-        "Eu fiquei quieta. Doze anos de casamento me ensinaram que responder só piorava, e o Marcos nunca tomava partido de ninguém.",
-        "No almoço, com a família toda na varanda, ela levantou o copo e brindou à mulher que o filho devia ter escolhido.",
-        "Todo mundo riu. Minha cunhada filmou. Eu servi o arroz com a mão tremendo e engoli o choro na frente das crianças.",
-        "Mais tarde, lavando a louça, eu achei no lixo um envelope do cartório com o nome dela e a data de ontem.",
-        "Dentro tinha uma escritura da casa onde a gente mora, passada para o nome dela, com a assinatura do meu marido.",
+    # (narração, falas no formato do modelo, personagens): duas cenas com fala, para testar o contrato
+    cenas = [
+        ("Era sábado de manhã e eu estava na cozinha terminando o bolo quando ela entrou sem bater, olhando tudo de cima a baixo.", "", "protagonista"),
+        ("Ela passou o dedo na cobertura e fez cara de nojo. [FALA] Eu fiquei quieta, com a colher parada no ar.",
+         "sogra: Isso aí é doce de pobre, minha filha.", "protagonista, sogra"),
+        ("Doze anos de casamento me ensinaram que responder só piorava, e o Marcos nunca tomava partido de ninguém.", "", "protagonista"),
+        ("No almoço, com a família toda na varanda, ela levantou o copo para todo mundo ouvir. [FALA] Todo mundo riu.",
+         "sogra: Um brinde à mulher que meu filho devia ter escolhido.", "sogra"),
+        ("Minha cunhada filmou. Eu servi o arroz com a mão tremendo e engoli o choro na frente das crianças.", "", "protagonista"),
+        ("Mais tarde, lavando a louça, eu achei no lixo um envelope do cartório com o nome dela e a data de ontem.", "", "protagonista"),
+        ("Dentro tinha uma escritura da casa onde a gente mora, passada para o nome dela, com a assinatura do meu marido.", "", "protagonista"),
     ]
     partes = []
     for n in range(1, TOTAL_PARTES + 1):
         partes.append({
             "numero": n,
             "hook": "Minha sogra jogou meu bolo de casamento no lixo.",
+            "falante_hook": "protagonista",
             "personagens_hook": ["protagonista"],
             "prompt_imagem_hook": prompt,
             "cenas": [
-                {"narracao": t, "bloco": "escalada", "personagens": ["protagonista"], "prompt_imagem": prompt}
-                for t in narracoes
+                {"narracao": t, "falas": f, "bloco": "escalada", "personagens": ps, "prompt_imagem": prompt}
+                for t, f, ps in cenas
             ],
-            "cliffhanger": "Quando eu mostrei o papel na mesa, meu marido abriu a boca e disse uma coisa que ninguém esperava.",
+            "cliffhanger": "Você nunca vai ser dona de nada aqui.",
+            "falante_cliffhanger": "sogra",
             "pergunta_engajamento": "Você perdoaria?",
             "legenda_post": f"Parte {n} — o que ela fez eu nunca vou esquecer.",
             "hashtags": ["novelinha", "historiasreais", "sogra", "familia", "drama"],
@@ -540,7 +597,8 @@ def exemplo_dry_run(arquetipo: str, fichas: dict[str, str], estilo_cena: str) ->
         "titulo": f"[DRY RUN] {ARQUETIPOS[arquetipo]}",
         "nome_protagonista": "Rosana",
         "logline": "Teste da esteira sem API.",
-        "personagens": [{"papel": "protagonista", "nome": "Rosana"}, {"papel": "marido", "nome": "Marcos"}],
+        "personagens": [{"papel": "protagonista", "nome": "Rosana"}, {"papel": "marido", "nome": "Marcos"},
+                        {"papel": "sogra", "nome": "Dona Cida"}],
         "tipo_justica": "prova_documental",
         "envolve_policia": False,
         "plano_da_virada": "Teste da esteira sem API.",
@@ -665,30 +723,116 @@ def montar_segmentos_dialogo(parte: dict) -> list[dict]:
             for c in parte["cenas"]]
 
 
-def montar_segmentos(parte: dict, cta: str, total_partes: int) -> list[dict]:
-    """Cada trecho falado com a cena cuja imagem fica na tela enquanto ele é narrado.
+def normalizar_falas(roteiro: dict, papeis: list[str]) -> list[str]:
+    """Formato narração: 'falas' de texto ("sogra: ... || aliada: ...") vira lista [{falante, texto}].
 
-    cena 0 = imagem própria do hook (prompt_imagem_hook); cliffhanger e CTA usam a da última cena.
+    Também confere falante_hook/falante_cliffhanger (padrão protagonista).
     """
-    ultima = len(parte["cenas"])
-    segmentos = [{"tipo": "hook", "texto": parte["hook"], "cena": 0}]
-    segmentos += [
-        {"tipo": "cena", "texto": c["narracao"], "cena": i}
-        for i, c in enumerate(parte["cenas"], start=1)
-    ]
-    segmentos.append({"tipo": "cliffhanger", "texto": parte["cliffhanger"], "cena": ultima})
-    if parte["numero"] < total_partes:
-        segmentos.append({"tipo": "cta", "texto": CTA[cta].format(proxima=parte["numero"] + 1), "cena": ultima})
-        segmentos.append({"tipo": "pergunta", "texto": parte["pergunta_engajamento"], "cena": ultima})
-    else:
-        segmentos.append({"tipo": "fechamento", "texto": FECHAMENTO, "cena": ultima})
+    avisos = []
+    validos = set(papeis) | {"figurante"}
+    for p in roteiro["partes"]:
+        for chave in ("falante_hook", "falante_cliffhanger"):
+            if p.get(chave, "protagonista") not in validos:
+                avisos.append(f"Parte {p['numero']}: {chave}={p[chave]!r} sem ficha; vira protagonista")
+                p[chave] = "protagonista"
+        for i, c in enumerate(p["cenas"], start=1):
+            valor = c.get("falas") or []
+            if isinstance(valor, str):
+                itens = []
+                for trecho in (t.strip() for t in valor.split("||") if t.strip()):
+                    papel, _, texto = trecho.partition(":")
+                    papel = papel.strip().lower()
+                    if not texto.strip() or papel not in validos:
+                        avisos.append(f"Parte {p['numero']} cena {i}: fala sem papel válido ignorada: {trecho[:50]}")
+                        continue
+                    itens.append({"falante": papel, "texto": texto.strip().strip('"“”')})
+                valor = itens
+            c["falas"] = valor
+    return avisos
+
+
+def segmentos_da_cena(cena: dict, numero: int) -> list[dict]:
+    """Narração da cena cortada em [FALA], com cada fala no seu lugar; falas sem marca vão para o fim."""
+    trechos = cena["narracao"].split(MARCA_FALA)
+    falas = list(cena.get("falas") or [])
+    segmentos = []
+    for k, trecho in enumerate(trechos):
+        if trecho.strip():
+            segmentos.append({"tipo": "cena", "texto": trecho.strip(), "cena": numero, "falante": "protagonista"})
+        if k < len(trechos) - 1 and falas:
+            f = falas.pop(0)
+            segmentos.append({"tipo": "fala", "texto": f["texto"], "cena": numero, "falante": f["falante"]})
+    segmentos += [{"tipo": "fala", "texto": f["texto"], "cena": numero, "falante": f["falante"]} for f in falas]
     return segmentos
 
 
+def montar_segmentos(parte: dict, cta: str, total_partes: int) -> list[dict]:
+    """Cada trecho falado com a cena cuja imagem fica na tela e com quem fala (falante, padrão protagonista).
+
+    cena 0 = imagem própria do hook (prompt_imagem_hook); cliffhanger e CTA usam a da última cena. Falas de
+    outros personagens viram segmentos tipo "fala"; CTA, pergunta e fechamento são sempre a narradora.
+    """
+    ultima = len(parte["cenas"])
+    segmentos = [{"tipo": "hook", "texto": parte["hook"], "cena": 0,
+                  "falante": parte.get("falante_hook") or "protagonista"}]
+    for i, c in enumerate(parte["cenas"], start=1):
+        segmentos += segmentos_da_cena(c, i)
+    segmentos.append({"tipo": "cliffhanger", "texto": parte["cliffhanger"], "cena": ultima,
+                      "falante": parte.get("falante_cliffhanger") or "protagonista"})
+    narradora = {"cena": ultima, "falante": "protagonista"}
+    if parte["numero"] < total_partes:
+        segmentos.append({"tipo": "cta", "texto": CTA[cta].format(proxima=parte["numero"] + 1), **narradora})
+        segmentos.append({"tipo": "pergunta", "texto": parte["pergunta_engajamento"], **narradora})
+    else:
+        segmentos.append({"tipo": "fechamento", "texto": FECHAMENTO, **narradora})
+    return segmentos
+
+
+def e_fala(segmento: dict) -> bool:
+    """Trecho dito por um personagem (não pela narração): fala direta ou hook/cliffhanger de outro papel."""
+    return segmento["tipo"] == "fala" or segmento.get("falante", "protagonista") != "protagonista"
+
+
 def montar_narracao(parte: dict) -> str:
-    """Texto final que vai para o TTS: todos os segmentos, na ordem (no diálogo, com quem fala)."""
-    return "\n\n".join(f"{s['falante'].upper()}: {s['texto']}" if "falante" in s else s["texto"]
+    """Texto final que vai para o TTS: todos os segmentos, na ordem, com quem fala em cada fala."""
+    return "\n\n".join(f"{s['falante'].upper()}: {s['texto']}" if e_fala(s) else s["texto"]
                        for s in parte["segmentos"])
+
+
+def validar_falas(roteiro: dict, vozes: dict) -> list[str]:
+    """Regras de fala da bíblia (AVISO, não trava)."""
+    avisos = []
+    elenco = {p["papel"] for p in roteiro.get("personagens", [])} | {"protagonista"}
+    for p in roteiro["partes"]:
+        segs = p["segmentos"]
+        total = sum(contar_palavras(s["texto"]) for s in segs)
+        em_fala = sum(contar_palavras(s["texto"]) for s in segs if e_fala(s))
+        if total and em_fala / total > MAX_FRACAO_FALA:
+            avisos.append(f"Parte {p['numero']}: {em_fala / total:.0%} das palavras em fala "
+                          f"(bíblia: até {MAX_FRACAO_FALA:.0%})")
+        for k, s in enumerate(segs):
+            if not e_fala(s):
+                continue
+            onde = f"Parte {p['numero']} cena {s['cena']}"
+            n = contar_palavras(s["texto"])
+            if n > MAX_PALAVRAS_FALA:
+                avisos.append(f"{onde}: fala com {n} palavras (bíblia: até {MAX_PALAVRAS_FALA}) -> {s['texto'][:50]}")
+            if k and e_fala(segs[k - 1]):
+                avisos.append(f"{onde}: duas falas seguidas sem narração entre elas")
+            if s["falante"] not in vozes:
+                avisos.append(f"{onde}: falante '{s['falante']}' sem voz na bíblia (usa a da narradora)")
+            if s["falante"] not in elenco and s["falante"] != "figurante":
+                avisos.append(f"{onde}: fala de '{s['falante']}', que não está nos personagens da história")
+        for i, c in enumerate(p["cenas"], start=1):
+            marcas = c["narracao"].count(MARCA_FALA)
+            if marcas != len(c.get("falas") or []):
+                avisos.append(f"Parte {p['numero']} cena {i}: {marcas} marcas {MARCA_FALA} e "
+                              f"{len(c.get('falas') or [])} falas (as sobras vão para o fim da cena)")
+            sem_imagem = {f["falante"] for f in c.get("falas") or []} - set(c.get("personagens", [])) - {"figurante"}
+            if sem_imagem:
+                avisos.append(f"Parte {p['numero']} cena {i}: quem fala ({', '.join(sorted(sem_imagem))}) "
+                              f"não aparece na imagem")
+    return avisos
 
 
 def validar_dialogo(roteiro: dict) -> list[str]:
@@ -711,7 +855,7 @@ def validar_dialogo(roteiro: dict) -> list[str]:
 def validar(roteiro: dict) -> list[str]:
     avisos = []
     for p in roteiro["partes"]:
-        n = contar_palavras(montar_narracao(p))
+        n = sum(contar_palavras(s["texto"]) for s in p["segmentos"])   # sem os "PAPEL:" do texto do TTS
         segundos = n / PALAVRAS_POR_SEGUNDO
         if not (MIN_PALAVRAS <= n <= MAX_PALAVRAS):
             avisos.append(f"Parte {p['numero']}: {n} palavras (alvo {MIN_PALAVRAS}-{MAX_PALAVRAS})")
@@ -839,10 +983,13 @@ def main() -> int:
     ap.add_argument("--formato", choices=FORMATOS, default="narracao", help="narracao (1ª pessoa) ou dialogo (só falas)")
     ap.add_argument("--tema", choices=TEMAS, default="realista", help="fichas visuais: realista ou frutas (3D)")
     ap.add_argument("--modelo", default=None, help="padrão: GEMINI_MODEL do .env ou gemini-3.8-flash")
+    ap.add_argument("--inspiracao", type=Path, default=None,
+                    help="arquivo .md com a estrutura de um vídeo de referência (batidas, não fatos)")
     ap.add_argument("--dry-run", action="store_true", help="não chama a API; usa um roteiro de exemplo")
     args = ap.parse_args()
 
     load_dotenv(RAIZ / ".env")
+    inspiracao = args.inspiracao.read_text(encoding="utf-8") if args.inspiracao else ""
     modelo = args.modelo or os.environ.get("GEMINI_MODEL", "gemini-3.8-flash")
     anteriores = historias_anteriores()
     bible = BIBLE.read_text(encoding="utf-8")
@@ -868,7 +1015,8 @@ def main() -> int:
         if dialogo:
             prompt, esquema = montar_prompt_dialogo(args.arquetipo, anteriores, args.tema, estilo_cena), montar_esquema_dialogo(list(fichas), justicas)
         else:
-            prompt, esquema = montar_prompt(args.arquetipo, args.cta, anteriores, estilo_cena, args.tema), montar_esquema(list(fichas), justicas)
+            prompt = montar_prompt(args.arquetipo, args.cta, anteriores, estilo_cena, args.tema, inspiracao)
+            esquema = montar_esquema(list(fichas), justicas)
         try:
             roteiro = gerar_com_gemini(prompt, modelo, esquema)
         except errors.APIError as e:
@@ -885,15 +1033,19 @@ def main() -> int:
     roteiro["tema"] = args.tema
     roteiro["estilo_render"] = estilo_cena   # registra com que estilo a história foi feita
     roteiro["data"] = date.today().isoformat()
+    if args.inspiracao:
+        roteiro["inspiracao"] = args.inspiracao.name   # de qual referência veio a estrutura
 
     avisos = normalizar_partes(roteiro)
     avisos += normalizar_papeis(roteiro, list(fichas))
     total = len(roteiro["partes"])
     if dialogo:
         avisos += resolver_reuso(roteiro)
+    else:
+        avisos += normalizar_falas(roteiro, list(fichas))
     for p in roteiro["partes"]:
         p["segmentos"] = montar_segmentos_dialogo(p) if dialogo else montar_segmentos(p, args.cta, total)
-    avisos += validar_dialogo(roteiro) if dialogo else validar(roteiro)
+    avisos += validar_dialogo(roteiro) if dialogo else validar(roteiro) + validar_falas(roteiro, ler_vozes(bible))
     avisos += validar_regras(roteiro, fichas, anteriores, estilo_cena)
     avisos_sim, resumo_sim = comparar_com_anteriores(roteiro, anteriores)
     avisos += avisos_sim

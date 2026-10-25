@@ -38,7 +38,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from gerar_roteiro import BIBLE, RAIZ, TENTATIVAS_API, erro_transitorio, ler_itens, ultima_historia
+from gerar_roteiro import BIBLE, RAIZ, TENTATIVAS_API, erro_transitorio, ler_cores_falas, ler_itens, ultima_historia
 
 LARGURA, ALTURA, FPS = 1080, 1920, 30
 # TikTok só monetiza vídeo com 1 minuto ou mais: parte curta segura a última imagem (áudio com silêncio).
@@ -357,9 +357,31 @@ def agrupar(palavras: list[dict]) -> list[list[dict]]:
     return grupos
 
 
-def legendas_ass(tempos_parte: dict, cartela: tuple[float, float, str, str] | None) -> str:
-    """Legendas por grupo de palavras; cada segmento (frase do roteiro) começa uma legenda nova."""
-    grupos = [g for s in tempos_parte["segmentos"] for g in agrupar(s["palavras"])]
+def cor_ass(hexa: str) -> str:
+    """#RRGGBB -> &HBBGGRR& (ordem de cor do ASS)."""
+    return f"&H{hexa[5:7]}{hexa[3:5]}{hexa[1:3]}&".upper()
+
+
+def e_fala(s: dict) -> bool:
+    """Dito por um personagem (fala direta, ou hook/cliffhanger de outro papel), não pela narração."""
+    return s["tipo"] == "fala" or s.get("falante", "protagonista") != "protagonista"
+
+
+def legendas_ass(tempos_parte: dict, cartela: tuple[float, float, str, str] | None,
+                 cores: dict[str, str] | None = None, nomes: dict[str, str] | None = None) -> str:
+    """Legendas por grupo de palavras; cada segmento (frase do roteiro) começa uma legenda nova.
+
+    Com `cores` (narração com falas): a fala sai na cor do personagem e o primeiro grupo leva o nome dele em
+    caixa alta ("BERINJELA: ISSO É..."); os grupos seguintes da mesma fala ficam só na cor.
+    """
+    grupos, estilo = [], []
+    for s in tempos_parte["segmentos"]:
+        pedacos = agrupar(s["palavras"])
+        cor = cores.get(s.get("falante", "protagonista")) if cores and e_fala(s) else None
+        nome = (nomes or {}).get(s.get("falante"), s.get("falante", "")).upper() if cor else ""
+        for j, g in enumerate(pedacos):
+            grupos.append(g)
+            estilo.append((f"{{\\c{cor_ass(cor)}}}" if cor else "", f"{nome}: " if cor and j == 0 and nome else ""))
     # formato diálogo: passagem de tempo ("3 SEMANAS DEPOIS") no alto da tela, no começo da fala
     linhas = [f"Dialogue: 2,{tempo_ass(s['inicio'])},{tempo_ass(s['inicio'] + 1.8)},CartelaSub,,0,0,0,,"
               f"{{\\fad(150,150)\\pos({LARGURA // 2},330)}}{s['cartela']}"
@@ -371,7 +393,8 @@ def legendas_ass(tempos_parte: dict, cartela: tuple[float, float, str, str] | No
         if cartela:
             fim = min(fim, cartela[0])
         texto = " ".join(w["texto"] for w in g).upper()
-        linhas.append(f"Dialogue: 0,{tempo_ass(inicio)},{tempo_ass(fim)},Legenda,,0,0,0,,{texto}")
+        tag, prefixo = estilo[k]
+        linhas.append(f"Dialogue: 0,{tempo_ass(inicio)},{tempo_ass(fim)},Legenda,,0,0,0,,{tag}{prefixo}{texto}")
     if cartela:
         ini, fim, titulo, sub = cartela
         # \fad + \t: entra com um "pop" (escala 140% -> 100%) em 0,25s
@@ -404,7 +427,8 @@ def garantir_sfx(ffmpeg: str) -> None:
 # ---------------------------------------------------------------- montagem
 
 def montar_parte(ffmpeg: str, pasta: Path, roteiro_parte: dict, tempos_parte: dict, total_partes: int,
-                 rostos: dict, trilhas: dict[str, Path], destino: Path, pasta_clipes: str = "clipes") -> list[str]:
+                 rostos: dict, trilhas: dict[str, Path], destino: Path, pasta_clipes: str = "clipes",
+                 cores: dict[str, str] | None = None, nomes: dict[str, str] | None = None) -> list[str]:
     n = roteiro_parte["numero"]
     avisos = []
     lista = tomadas(roteiro_parte, tempos_parte)
@@ -458,7 +482,8 @@ def montar_parte(ffmpeg: str, pasta: Path, roteiro_parte: dict, tempos_parte: di
 
         titulo, sub = ("CONTINUA...", f"PARTE {n + 1} NO PERFIL") if n < total_partes else ("FIM", "COMENTA O QUE VOCÊ FARIA")
         ass = destino / f"parte_{n}.ass"
-        ass.write_text(legendas_ass(tempos_parte, (inicio_cartela, duracao, titulo, sub)), encoding="utf-8")
+        ass.write_text(legendas_ass(tempos_parte, (inicio_cartela, duracao, titulo, sub), cores, nomes),
+                       encoding="utf-8")
         shutil.copy(ass, tmp / "legendas.ass")   # caminho relativo: o filtro subtitles não lida bem com "C:\"
 
         # --- vídeo: cortes secos = concat dentro do grupo; dissolve = xfade entre grupos.
@@ -481,7 +506,16 @@ def montar_parte(ffmpeg: str, pasta: Path, roteiro_parte: dict, tempos_parte: di
         # --- áudio: narração + trilha por clima (abaixa sob a voz) + efeitos, normalizado
         idx = len(clipes)
         cmd += ["-i", str(pasta / "voz" / f"parte_{n}.mp3")]
-        grafo.append(f"[{idx}:a]{ESTEREO},apad,atrim=0:{duracao:.3f}[voz_];[voz_]asplit=2[voz][voz_sc]")
+        gravacoes = [(s["inicio"], s["fim"]) for s in tempos_parte["segmentos"] if s.get("efeito") == "gravacao"]
+        if gravacoes:
+            # fala "de gravação" (patriarca): eco leve + passa-baixa só nos trechos marcados
+            janela = "+".join(f"between(t,{a:.3f},{b:.3f})" for a, b in gravacoes)
+            grafo.append(f"[{idx}:a]{ESTEREO},apad,atrim=0:{duracao:.3f}[voz_];[voz_]asplit=3[vlimpa][vgrav][voz_sc];"
+                         f"[vlimpa]volume=0:enable='{janela}'[vl];"
+                         f"[vgrav]aecho=0.8:0.6:60|120:0.35|0.2,lowpass=f=3200,volume=0:enable='not({janela})'[vg];"
+                         f"[vl][vg]amix=inputs=2:normalize=0[voz]")
+        else:
+            grafo.append(f"[{idx}:a]{ESTEREO},apad,atrim=0:{duracao:.3f}[voz_];[voz_]asplit=2[voz][voz_sc]")
         idx += 1
         musicas = []
         for j, (clima, ini, fim) in enumerate(climas(planos)):
@@ -553,6 +587,9 @@ def main() -> int:
     tempos = {p["numero"]: p for p in json.loads((pasta / "voz" / "tempos.json").read_text(encoding="utf-8"))["partes"]}
     trilhas = {k: RAIZ / "assets" / "trilha" / f"{k}.mp3" for k in ler_itens(BIBLE.read_text(encoding="utf-8"), "Trilhas")}
     trilhas = {k: v for k, v in trilhas.items() if v.exists()}
+    # narração com falas: legenda da fala na cor do personagem (bíblia, "Cores das falas"), com o nome dele
+    cores = ler_cores_falas(BIBLE.read_text(encoding="utf-8")) if roteiro.get("formato") != "dialogo" else None
+    nomes = {p["papel"]: p["nome"] for p in roteiro.get("personagens", [])}
     partes = [p for p in roteiro["partes"] if not args.partes or p["numero"] in args.partes]
     print(f"História: {roteiro['titulo']}  ({pasta.name})")
 
@@ -583,7 +620,7 @@ def main() -> int:
             continue
         try:
             avisos += montar_parte(ffmpeg, pasta, p, tempos[p["numero"]], len(roteiro["partes"]),
-                                   rostos, trilhas, destino, args.clipes)
+                                   rostos, trilhas, destino, args.clipes, cores, nomes)
         except RuntimeError as e:
             print(str(e), file=sys.stderr)
             return 1
