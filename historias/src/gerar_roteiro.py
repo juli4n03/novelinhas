@@ -47,8 +47,9 @@ MIN_CENAS, MAX_CENAS = 6, 9
 # Limites valem para a narração final de cada parte (o que a voz fala, já com CTA e pergunta).
 MIN_PALAVRAS, MAX_PALAVRAS = 170, 230
 MIN_SEGUNDOS, MAX_SEGUNDOS = 60, 90
-# Medido com pt-BR-FranciscaNeural a +0% em 2026-10-23 (2,78-2,81). Mudou voz/velocidade? Remeça.
-PALAVRAS_POR_SEGUNDO = 2.8
+# Narração com falas (2026-10-25): 2,55-2,77 palavras/s medidas (pausas em volta das falas e vozes mais lentas;
+# só a Francisca dava 2,78-2,81). Mudou voz/velocidade? Remeça.
+PALAVRAS_POR_SEGUNDO = 2.6
 MAX_PALAVRAS_HOOK = 9     # bíblia: hook com até 9 palavras (~3s)
 MAX_SEGUNDOS_HOOK = 3.8   # tolerância na voz real: hooks de 9 palavras mediram 3,5-3,6s (com o silêncio do fim do trecho)
 # O código acrescenta CTA + pergunta (~12 palavras); o modelo escreve o resto.
@@ -76,6 +77,8 @@ MIN_FALAS, MAX_FALAS = 16, 22
 MIN_PALAVRAS_DIALOGO, MAX_PALAVRAS_DIALOGO = 110, 150
 MAX_PALAVRAS_FALA = 12
 MAX_FRACAO_FALA = 0.30   # bíblia, "Regras de fala": no máximo 30% das palavras de cada parte em falas
+MIN_FALAS_PARTE, MAX_FALAS_PARTE = 3, 5   # bíblia: de 3 a 5 falas por parte
+CITACAO = re.compile(r"[\"“”]|(?<!\w)'[^']{3,}'")   # fala entre aspas dentro da narração (sairia na voz da narradora)
 MARCA_FALA = "[FALA]"    # na narração da cena, onde entra cada fala (formato narração)
 MAX_PERSONAGENS_IMAGEM = 2
 CRIANCAS = re.compile(r"\b(child|children|kid|kids|boy|boys|girl|girls|baby|toddler|teen|teenager)\b", re.I)
@@ -421,17 +424,21 @@ Regras de saída:
 - Cada parte tem entre {ALVO_MIN} e {ALVO_MAX} palavras de narração no total, mirando em
   {ALVO_MEIO} (somando hook + todas as cenas + cliffhanger). Abaixo de {ALVO_MIN} o vídeo fica
   com menos de 60 segundos e não monetiza; a Parte {TOTAL_PARTES} também precisa desse tamanho.
-  Para acertar, use 8 cenas com cerca de 22 palavras cada (2 a 3 frases), hook com até
-  {MAX_PALAVRAS_HOOK} palavras e cliffhanger com até 20 palavras.
+  O total INCLUI as falas. Para acertar, use 8 cenas com cerca de 17 palavras de narração cada (2 frases)
+  mais {MIN_FALAS_PARTE} a {MAX_FALAS_PARTE} falas curtas na parte, hook com até {MAX_PALAVRAS_HOOK} palavras e cliffhanger com até
+  20 palavras. Passar de {ALVO_MAX} palavras deixa o vídeo com mais de 90 segundos.
 - "personagens": todos os personagens com nome na história, cada um com o "papel" da ficha
   visual da bíblia (ou "figurante" para autoridades e personagens sem ficha) e o "nome".
 - "tipo_justica": o tipo principal de justiça (lista da bíblia); "envolve_policia": se há
   polícia, delegado ou prisão em qualquer parte.
 - FALAS (seção "Vozes (elenco fixo)" da bíblia): a protagonista narra, mas os outros personagens falam
-  com a própria voz nos momentos de humilhação, acusação e revelação. Siga as "Regras de fala": cada fala
-  com até {MAX_PALAVRAS_FALA} palavras; nunca duas falas seguidas sem narração entre elas; no máximo
-  {int(MAX_FRACAO_FALA * 100)}% das palavras de cada parte em falas; contexto e transição sempre narrados; CTA e pergunta nunca
-  são fala. Em cada cena:
+  com a própria voz nos momentos de humilhação, acusação e revelação. Siga as "Regras de fala": DE
+  {MIN_FALAS_PARTE} A {MAX_FALAS_PARTE} FALAS POR PARTE (cerca de 15% a 25% das palavras); cada fala com até {MAX_PALAVRAS_FALA} palavras; nunca duas
+  falas seguidas sem narração entre elas; no máximo {int(MAX_FRACAO_FALA * 100)}% das palavras em falas; contexto e
+  transição sempre narrados; CTA e pergunta nunca são fala. Nas Partes 1 e 2, o hook OU o cliffhanger é
+  dito pela vilã. Tudo o que um personagem diz é fala: NUNCA cite ninguém entre aspas na narração
+  ("ele disse: '...'"), porque a narração sai na voz da protagonista. A narração não pode contradizer a
+  fala (se ela conta que o marido ficou calado, ele não fala naquela cena). Em cada cena:
     "falas": as falas da cena no formato "papel: texto", separadas por " || " (vazio se não houver);
     na "narracao", marque com [FALA] o ponto exato em que cada fala entra, na mesma ordem.
   Exemplo de cena: "narracao": "Ela entrou na cozinha sem bater e olhou o bolo. [FALA] Eu engoli o choro
@@ -815,6 +822,13 @@ def validar_falas(roteiro: dict, vozes: dict) -> list[str]:
         if total and em_fala / total > MAX_FRACAO_FALA:
             avisos.append(f"Parte {p['numero']}: {em_fala / total:.0%} das palavras em fala "
                           f"(bíblia: até {MAX_FRACAO_FALA:.0%})")
+        n_falas = sum(1 for s in segs if e_fala(s))
+        if n_falas < MIN_FALAS_PARTE:
+            avisos.append(f"Parte {p['numero']}: só {n_falas} falas (bíblia: {MIN_FALAS_PARTE} a {MAX_FALAS_PARTE})")
+        for s in segs:
+            if not e_fala(s) and CITACAO.search(s["texto"]):
+                avisos.append(f"Parte {p['numero']} cena {s['cena']}: fala entre aspas dentro da narração "
+                              f"(sai na voz da narradora) -> {s['texto'][:60]}")
         for k, s in enumerate(segs):
             if not e_fala(s):
                 continue

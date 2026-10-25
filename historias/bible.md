@@ -110,9 +110,14 @@ Formato lido pelo código: voz | rate | pitch.
 
 ### Regras de fala
 
+- De 3 a 5 falas por parte (cerca de 15% a 25% das palavras): menos que isso a novela some e vira só narração.
 - Falas têm no máximo 12 palavras. Uma fala por vez; nunca duas falas seguidas sem pelo menos uma frase de
   narração entre elas.
 - No máximo 30% das palavras de cada parte são falas. O resto é narração da protagonista.
+- Nas Partes 1 e 2, o hook ou o cliffhanger é dito pela vilã (a frase cruel que abre ou corta a parte).
+- O que um personagem diz é sempre fala, nunca citação entre aspas dentro da narração ("ele disse: '...'"): na
+  narração, a frase sairia na voz da narradora.
+- A narração não contradiz a fala: se a narradora diz que o marido ficou calado, ele não fala na mesma cena.
 - A fala vem onde dói: humilhação, acusação, revelação. Contexto e transição são sempre narração.
 - Hook e cliffhanger podem ser fala de outro personagem (ex.: a cunhada abrindo a parte com a frase cruel). CTA,
   pergunta e fechamento são sempre a narradora.
