@@ -32,7 +32,7 @@ from dotenv import load_dotenv
 
 from gerar_roteiro import (
     BIBLE, RAIZ, TEMAS, TENTATIVAS_API, erro_transitorio, imagens_da_parte, ler_estilos, ler_fichas,
-    ultima_historia,
+    ultima_historia, validar_familias,
 )
 
 REFERENCIAS = RAIZ / "assets" / "personagens"   # tema realista; outros temas em subpastas (personagens/frutas/)
@@ -57,6 +57,7 @@ def estilo_das_referencias(tema: str) -> str | None:
     arq = pasta_referencias(tema) / ESTILO_TXT
     return arq.read_text(encoding="utf-8").strip() if arq.exists() else None
 EXTENSAO = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp"}
+EXTENSAO_MIME = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
 
 
 def papeis_por_texto(prompt: str, fichas: dict[str, str]) -> list[str]:
@@ -95,31 +96,68 @@ def plano_referencias(fichas: dict[str, str], tema: str, estilo_referencia: str)
     } for papel, ficha in fichas.items()]
 
 
-def texto_legivel(dados: bytes, mime: str) -> str | None:
-    """O modelo de imagem às vezes escreve palavras reais em documentos e placas (bíblia: sem texto).
+def conferir_imagem(dados: bytes, mime: str, refs: list[tuple[str, Path]], sem_humanos: bool) -> dict:
+    """Confere a imagem gerada com o Gemini de texto (free tier). Devolve só o que deu problema:
 
-    O Gemini de texto (free tier) confere; devolve as palavras lidas, ou None. Sem chave ou com erro, não confere.
+    - "texto": palavras legíveis (o modelo de imagem escreve palavras reais em documentos e placas; bíblia: sem texto);
+    - "humanos": pessoa, rosto ou mão humana (tema frutas: todo personagem é fruta/legume);
+    - "divergentes": personagens que não batem com a imagem de referência (espécie, cores, topo da cabeça, roupa).
+    Sem chave ou com erro, não confere (devolve {}).
     """
     chave = os.environ.get("GEMINI_API_KEY", "")
     if not chave or chave == "cole_sua_chave_aqui":
-        return None
+        return {}
     from google import genai
     from google.genai import errors, types
 
-    esquema = {"type": "object", "properties": {"tem_texto": {"type": "boolean"}, "palavras": {"type": "string"}},
-               "required": ["tem_texto", "palavras"]}
+    texto = {"type": "string"}
+    esquema = {"type": "object", "properties": {
+        "tem_texto": {"type": "boolean"}, "palavras": texto,
+        "tem_humano": {"type": "boolean"}, "humanos": texto,
+        "divergentes": texto,
+    }, "required": ["tem_texto", "palavras", "tem_humano", "humanos", "divergentes"]}
+    partes = [types.Part.from_bytes(data=dados, mime_type=mime)]
+    pedido = ["Image 1 is a scene from an animated series.",
+              "1) Does it contain legible words (any language) a viewer could read? Ignore scribbles and signatures; "
+              "return the words you can read."]
+    if sem_humanos:
+        pedido.append("2) In this series every character is an anthropomorphic fruit or vegetable: a fruit/vegetable "
+                      "HEAD on a human-like body with human-like hands. That is allowed and is NOT a human. Flag only: "
+                      "a person with a human head or face (also children and people in the background crowd), a hand "
+                      "or arm that does not belong to a visible fruit/vegetable character, or human faces in pictures "
+                      "on the wall that are large enough to notice. Describe briefly where.")
+    else:
+        pedido.append("2) Answer tem_humano=false (humans are allowed here).")
+    for k, (papel, arq) in enumerate(refs, start=2):
+        partes.append(types.Part.from_bytes(data=arq.read_bytes(), mime_type=EXTENSAO_MIME.get(arq.suffix, "image/jpeg")))
+        pedido.append(f"Image {k} is the reference for the character '{papel}'.")
+    if refs:
+        pedido.append("3) In 'divergentes', list each character (by its name above) whose look in image 1 does NOT "
+                      "match its reference: different species/head, colors, head top (e.g. human hair where the "
+                      "reference has none), glasses, clothes. Format 'name: what differs'; empty if all match.")
+    else:
+        pedido.append("3) Leave 'divergentes' empty.")
     cliente = genai.Client(api_key=chave)   # em variável: um Client sem referência é fechado antes da chamada
     try:
         r = cliente.models.generate_content(
-            model=os.environ.get("GEMINI_MODEL", "gemini-3.8-flash"),
-            contents=[types.Part.from_bytes(data=dados, mime_type=mime),
-                      "Does this image contain legible words (in any language) that a viewer could read? "
-                      "Ignore illegible scribbles and signatures. Return the words you can read."],
+            model=os.environ.get("GEMINI_MODEL", "gemini-3.8-flash"), contents=partes + ["\n".join(pedido)],
             config=types.GenerateContentConfig(response_mime_type="application/json", response_schema=esquema))
-        resultado = json.loads(r.text or "{}")
+        res = json.loads(r.text or "{}")
     except (errors.APIError, json.JSONDecodeError):
-        return None
-    return (resultado.get("palavras") or "sim") if resultado.get("tem_texto") else None
+        return {}
+    achados = {}
+    if res.get("tem_texto"):
+        achados["texto"] = res.get("palavras") or "sim"
+    if sem_humanos and res.get("tem_humano"):
+        achados["humanos"] = res.get("humanos") or "sim"
+    if (res.get("divergentes") or "").strip():
+        achados["divergentes"] = res["divergentes"].strip()
+    return achados
+
+
+def descrever_achados(onde: str, arquivo: str, achados: dict) -> list[str]:
+    nomes = {"texto": "texto legível", "humanos": "humano em cena de frutas", "divergentes": "personagem fora da referência"}
+    return [f"{onde}: {nomes[k]} ({v[:80]}); apague {arquivo} e refaça" for k, v in achados.items()]
 
 
 def gerar_imagem(cliente, modelo: str, prompt: str, referencias: list[tuple[str, Path]],
@@ -154,6 +192,24 @@ def gerar_imagem(cliente, modelo: str, prompt: str, referencias: list[tuple[str,
     return None
 
 
+def conferir_existentes(plano: list[dict], tema: str, pasta: Path) -> int:
+    """--conferir: passa as imagens já geradas pela mesma conferência das novas (grátis) e lista o que refazer."""
+    prontas = [item for item in plano if item["pronta"]]
+    print(f"Conferindo {len(prontas)} imagens (texto legível"
+          f"{', humanos' if tema == 'frutas' else ''}, semelhança com as referências)...")
+    problemas = []
+    for item in prontas:
+        onde = f"parte {item['parte']} cena {item['cena']:02d}"
+        refs = [(p, arq) for p in item["papeis"] if (arq := existente(pasta_referencias(tema), p))]
+        arq = item["pronta"]
+        achados = conferir_imagem(arq.read_bytes(), EXTENSAO_MIME.get(arq.suffix, "image/jpeg"), refs, tema == "frutas")
+        problemas += descrever_achados(onde, arq.name, achados)
+    for p in problemas:
+        print(f"  AVISO: {p}")
+    print(f"{len(problemas)} problemas em {len(prontas)} imagens" + (" — tudo certo" if not problemas else ""))
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--pasta", type=Path, help="pasta da história em output/ (padrão: a mais recente)")
@@ -164,6 +220,9 @@ def main() -> int:
     ap.add_argument("--cenas", nargs="+", metavar="PARTE:CENA",
                     help="só estas imagens, ex.: 1:1 2:0 (cena 0 = hook); para testar casos escolhidos")
     ap.add_argument("--sim", action="store_true", help="não pergunta antes de gastar")
+    ap.add_argument("--conferir", action="store_true",
+                    help="não gera: confere as imagens que já existem (texto, humanos no tema frutas, referência)")
+    ap.add_argument("--forcar", action="store_true", help="gera mesmo com parentesco incoerente com as famílias")
     ap.add_argument("--dry-run", action="store_true", help="não chama a API; mostra o plano e o custo")
     args = ap.parse_args()
 
@@ -208,6 +267,17 @@ def main() -> int:
         if refs_de_outro_estilo:
             avisos.append(f"as referências em {pasta_referencias(tema).relative_to(RAIZ)}/ são de outro estilo de render "
                           f"(ou anteriores ao registro de estilo): apague-as e rode --referencias --tema {tema} antes de gerar cenas")
+        erros_familia = validar_familias(bible, tema, roteiro)
+        if erros_familia and not (args.forcar or args.conferir or args.dry_run):
+            print("Parentesco incoerente com as famílias das fichas (bíblia, \"Parentescos\"): imagens não geradas.",
+                  file=sys.stderr)
+            for e in erros_familia:
+                print(f"  ERRO: {e}", file=sys.stderr)
+            print("Corrija a bíblia ou o roteiro; --forcar gera assim mesmo.", file=sys.stderr)
+            return 1
+        avisos += [f"parentesco: {e}" for e in erros_familia]
+        if args.conferir:
+            return conferir_existentes(plano, tema, pasta)
 
     pendentes = [item for item in plano if not item["pronta"]]
     if args.cenas and not args.referencias:
@@ -278,14 +348,13 @@ def main() -> int:
         arq = item["pasta"] / f"{item['nome']}{EXTENSAO.get(mime, '.png')}"
         arq.write_bytes(dados)
         geradas += 1
-        texto = texto_legivel(dados, mime) if relatorio else None
-        if texto:
-            avisos.append(f"{onde}: imagem com texto legível ({texto[:60]}); apague {arq.name} e refaça")
+        achados = conferir_imagem(dados, mime, refs, tema == "frutas") if relatorio else {}
+        avisos += descrever_achados(onde, arq.name, achados)
         if relatorio:
             registros["imagens"].append({
                 "parte": item["parte"], "cena": item["cena"], "arquivo": str(arq.relative_to(relatorio.parent)),
                 "referencias": [p for p, _ in refs], "modelo": modelo, "data": date.today().isoformat(),
-                "prompt": item["prompt"], "texto_legivel": texto,
+                "prompt": item["prompt"], "texto_legivel": achados.get("texto"), "conferencia": achados,
             })
 
     if relatorio:

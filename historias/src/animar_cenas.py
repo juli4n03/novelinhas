@@ -7,7 +7,8 @@ bloco (seção "Movimento por bloco" da bíblia). A voz é a nossa: a montagem d
 ficar mais tempo na tela que o clipe, segura o último quadro sob o mesmo Ken Burns das imagens.
 
 O custo cai gerando menos segundos: clipe = min(tempo da cena na tela, ANIMAR_MAX_SEG [5 s]), arredondado para a
-menor duração que o modelo aceita e que cubra esse alvo. Com --boomerang, cenas de bloco escalada/contexto usam um
+menor duração que o modelo aceita e que cubra esse alvo. Cena com fala: alvo = duração da 1ª fala + 0,4 s, porque a
+montagem segura o 1º quadro e só solta o clipe 0,2 s antes da fala (a boca mexe enquanto o personagem fala). Com --boomerang, cenas de bloco escalada/contexto usam um
 clipe de metade do tempo tocado em vai-e-volta (ex.: 4 s cobrem 8 s de tela sem custo extra).
 
 Fornecedor e modelo (.env ou flags):
@@ -40,6 +41,7 @@ import base64
 import json
 import math
 import os
+import re
 import subprocess
 import sys
 import time
@@ -50,8 +52,8 @@ from dotenv import load_dotenv
 
 from gerar_imagens import existente
 from gerar_roteiro import (
-    BIBLE, HTTP_INTERACTIONS, RAIZ, TENTATIVAS_API, codigo_http, erro_transitorio, imagens_da_parte, ler_itens,
-    ultima_historia,
+    BIBLE, HTTP_INTERACTIONS, RAIZ, TENTATIVAS_API, codigo_http, erro_transitorio, imagens_da_parte, ler_fichas,
+    ler_itens, ultima_historia,
 )
 from montar_video import achar_ffmpeg, duracao_midia
 
@@ -62,8 +64,11 @@ PROVEDOR_PADRAO = "wavespeed"
 MODELO_PADRAO = {"wavespeed": "vidu/q2-pro/image-to-video-fast", "veo": "veo-3.1-lite-generate-preview",
                  "dashscope": "vidu/viduq2-pro-fast_img2video", "omni": "gemini-omni-1.1-flash"}
 MAX_SEG_PADRAO = 5          # ANIMAR_MAX_SEG: teto do clipe pedido, em segundos
+FOLGA_FALA = 0.4            # cena com fala: clipe = fala + 0,2 s antes + 0,2 s depois (montar_video.ANTECIPA_CLIPE)
 BLOCOS_BOOMERANG = {"escalada", "contexto"}   # nunca em hook, virada ou cliffhanger
 BLOCOS_SO_IMAGEM = {"contexto"}               # no modo tudo: plano de ambiente fica com imagem + Ken Burns
+NAO_ANTAGONISTAS = {"protagonista", "aliada", "patriarca", "figurante"}   # quem fala sem ser o "vilão" da cena
+TETO_HIBRIDO_USD = 2.0      # teto do dono por história no modo híbrido (handoff de vozes, 2026-10-25)
 
 # WaveSpeed (revendedor; WAVESPEED_API_KEY). Preço em 720p (página do modelo, 2026-10-24): US$ 0,04 pelo
 # primeiro segundo + US$ 0,01 por segundo a mais; duração 1-8 s; prompt até 2.000 caracteres. A imagem vai por
@@ -165,19 +170,36 @@ def bloco_da_cena(parte: dict, cena: int) -> str:
     return "hook" if cena == 0 else parte["cenas"][cena - 1].get("bloco", "escalada")
 
 
-def escolher_cenas(parte: dict, modo: str) -> list[int]:
+def falantes_da_cena(parte: dict) -> dict[int, list[str]]:
+    """cena -> quem fala nela (segmentos de fala de personagem, não da narradora), pelos segmentos do roteiro."""
+    falas = {}
+    for s in parte.get("segmentos", []):
+        if s["tipo"] == "fala" or s.get("falante", "protagonista") != "protagonista":
+            falas.setdefault(s["cena"], []).append(s.get("falante", "protagonista"))
+    return falas
+
+
+def escolher_cenas(parte: dict, modo: str, com_fala: bool = True) -> list[int]:
     """Cenas com imagem própria a animar.
 
-    Híbrido: hook, 1ª virada e a imagem que fica no cliffhanger/desfecho. Tudo: todas, menos as de contexto (plano de
-    ambiente fica com imagem + Ken Burns). Só cenas com personagem: no close de um objeto o modelo inventa uma pessoa
-    segurando o objeto (bíblia).
+    Híbrido: hook, 1ª virada, a imagem que fica no cliffhanger/desfecho e a 1ª cena com fala de antagonista (o momento
+    de maior comentário; com_fala=False tira). Tudo: todas, menos as de contexto (plano de ambiente fica com imagem +
+    Ken Burns). Só cenas com personagem: no close de um objeto o modelo inventa uma pessoa segurando o objeto (bíblia).
     """
     com_personagem = [i for i, papeis, _ in imagens_da_parte(parte) if papeis]
     if modo == "tudo":
         return [i for i in com_personagem if bloco_da_cena(parte, i) not in BLOCOS_SO_IMAGEM]
     ultima = parte["cenas"][-1].get("imagem", len(parte["cenas"]))   # no diálogo a última fala pode reusar imagem
     virada = next((i for i in com_personagem if i and bloco_da_cena(parte, i) == "virada"), None)
-    return [i for i in com_personagem if i in (0, virada, ultima)]
+    falas = falantes_da_cena(parte)
+    vila = next((i for i in com_personagem if any(f not in NAO_ANTAGONISTAS for f in falas.get(i, []))), None)
+    return [i for i in com_personagem if i in (0, virada, ultima) or (com_fala and i == vila)]
+
+
+def descricao_curta(ficha: str) -> str:
+    """Como o modelo de vídeo reconhece o personagem na imagem: 'red chili pepper' (frutas) ou o começo da ficha."""
+    m = re.search(r"anthropomorphic (.+?) head", ficha)
+    return m.group(1) if m else ", ".join(ficha.split(", ")[:2])
 
 
 def segundos_na_tela(tempos_parte: dict | None, cena: int) -> float:
@@ -187,8 +209,25 @@ def segundos_na_tela(tempos_parte: dict | None, cena: int) -> float:
     return sum(s["fim"] - s["inicio"] for s in tempos_parte["segmentos"] if s["cena"] == cena) or 5.0
 
 
-def montar_prompt(prompt_imagem: str, direcao: str, regra_tema: str = "", limite: int | None = None) -> str:
-    fixo = f"Motion: {direcao} {INSTRUCOES} {regra_tema}".strip()
+def segundos_de_fala(tempos_parte: dict | None, cena: int) -> float | None:
+    """Duração da 1ª fala de personagem na cena + a folga em volta (a montagem toca o clipe a partir dela)."""
+    for s in (tempos_parte or {}).get("segmentos", []):
+        if s["cena"] == cena and (s["tipo"] == "fala" or s.get("falante", "protagonista") != "protagonista"):
+            return s["fim"] - s["inicio"] + FOLGA_FALA
+    return None
+
+
+def montar_prompt(prompt_imagem: str, direcao: str, regra_tema: str = "", limite: int | None = None,
+                  falantes: list[str] | None = None) -> str:
+    """Prompt do clipe. Cena com fala (nível A de boca): pede boca em movimento, sem áudio nem sincronia."""
+    instrucoes = INSTRUCOES
+    if falantes:
+        quem = " and the ".join(dict.fromkeys(falantes))
+        instrucoes = (instrucoes.replace("No dialogue and no lip movement: only natural body motion and ambient sound.",
+                                         "No audio needed.")
+                      + f" The {quem} character is speaking, mouth moving naturally, expressive face, "
+                        "small head movements.")
+    fixo = f"Motion: {direcao} {instrucoes} {regra_tema}".strip()
     cena = f"Animate this exact 3D animated film still. Scene: {prompt_imagem}."
     if limite and len(cena) + 1 + len(fixo) > limite:   # limite do modelo: corta a descrição, nunca a direção
         cena = cena[:max(limite - len(fixo) - 5, 0)].rstrip() + "..."
@@ -196,16 +235,18 @@ def montar_prompt(prompt_imagem: str, direcao: str, regra_tema: str = "", limite
 
 
 def planejar(roteiro: dict, tempos: dict, modo: str, escolhidas: set | None, boomerang: bool, provedor: str,
-             modelo: str, max_seg: float) -> list[dict]:
+             modelo: str, max_seg: float, com_fala: bool = True) -> list[dict]:
     """Cenas a animar com a duração do clipe: min(tela, max_seg), ou metade da tela em vai-e-volta (até max_seg)."""
     itens = []
     for p in roteiro["partes"]:
         n = p["numero"]
-        cenas = sorted(c for (q, c) in escolhidas if q == n) if escolhidas else escolher_cenas(p, modo)
+        cenas = sorted(c for (q, c) in escolhidas if q == n) if escolhidas else escolher_cenas(p, modo, com_fala)
         for i in cenas:
             bloco, tela = bloco_da_cena(p, i), segundos_na_tela(tempos.get(n), i)
-            vai_volta = boomerang and bloco in BLOCOS_BOOMERANG
-            duracao = duracao_clipe(provedor, modelo, min(tela / 2 if vai_volta else tela, max_seg))
+            fala = segundos_de_fala(tempos.get(n), i)
+            vai_volta = boomerang and bloco in BLOCOS_BOOMERANG and fala is None
+            alvo = min(fala, tela) if fala else (tela / 2 if vai_volta else tela)
+            duracao = duracao_clipe(provedor, modelo, min(alvo, max_seg))
             itens.append({"parte": n, "cena": i, "bloco": bloco, "tela": tela, "duracao": duracao,
                           "boomerang": vai_volta})
     return itens
@@ -366,8 +407,15 @@ def enviar_temporario(cliente, modelo: str, imagem: Path) -> str:
 
 
 def gerar_alibaba(cliente, modelo: str, imagem: Path, prompt: str, negativo: str,
-                  duracao: int) -> tuple[bytes, float | None, dict]:
-    """Tarefa assíncrona do Model Studio: cria, consulta a cada 15 s e baixa o MP4 (o link vale 24 h)."""
+                  duracao: int, audio: Path | None = None) -> tuple[bytes, float | None, dict]:
+    """Tarefa assíncrona do Model Studio: cria, consulta a cada 15 s e baixa o MP4 (o link vale 24 h).
+
+    `audio` fica preparado para o lip-sync real (wan2.7-i2v aceita áudio de entrada: imagem + voz da fala gera a boca
+    sincronizada, ~US$ 0,10/s). NÃO está ligado: ninguém passa áudio, e ativar depende de o dono autorizar e de a conta
+    da Alibaba destravar (handoff de vozes, seção 8).
+    """
+    if audio is not None:
+        raise NotImplementedError("lip-sync por áudio (wan2.7-i2v) ainda não foi autorizado")
     spec = MODELOS_ALIBABA.get(modelo, {"duracao": (5, 5), "imagem": "base64"})
     parametros = {"resolution": "720P", "watermark": False}
     cabecalhos = {"X-DashScope-Async": "enable"}
@@ -431,6 +479,8 @@ def main() -> int:
     ap.add_argument("--cenas", nargs="+", metavar="PARTE:CENA", help="só estas cenas, ex.: 1:0 2:4 (ignora --modo)")
     ap.add_argument("--boomerang", action="store_true",
                     help="escalada/contexto: clipe de metade do tempo em vai-e-volta (cobre o dobro, mesmo custo)")
+    ap.add_argument("--sem-fala", action="store_true",
+                    help="híbrido: não inclui a 1ª cena com fala de antagonista de cada parte (economiza)")
     ap.add_argument("--provedor", choices=PROVEDORES, default=None,
                     help=f"padrão: ANIMAR_PROVIDER do .env ou {PROVEDOR_PADRAO}")
     ap.add_argument("--modelo", default=None, help="padrão: ANIMAR_MODEL do .env ou o padrão do fornecedor")
@@ -470,9 +520,11 @@ def main() -> int:
     escolhidas = {tuple(int(x) for x in c.split(":")) for c in args.cenas} if args.cenas else None
     prompts = {(p["numero"], i): pr for p in roteiro["partes"] for i, _, pr in imagens_da_parte(p)}
     partes = {p["numero"]: p for p in roteiro["partes"]}
+    fichas = ler_fichas(BIBLE.read_text(encoding="utf-8"), roteiro.get("tema", "realista"))
+    com_fala = not args.sem_fala
 
     plano, avisos = [], []
-    for item in planejar(roteiro, tempos, args.modo, escolhidas, args.boomerang, provedor, modelo, max_seg):
+    for item in planejar(roteiro, tempos, args.modo, escolhidas, args.boomerang, provedor, modelo, max_seg, com_fala):
         n, i = item["parte"], item["cena"]
         imagem = existente(pasta / "imagens" / f"parte_{n}", f"cena_{i:02d}")
         if imagem is None or (n, i) not in prompts:
@@ -480,8 +532,10 @@ def main() -> int:
             continue
         destino = pasta / args.saida / f"parte_{n}" / f"cena_{i:02d}.mp4"
         direcao = direcoes.get(bloco_da_cena(partes[n], i), direcoes["escalada"])
-        plano.append({**item, "imagem": imagem, "destino": destino, "pronto": destino.exists(),
-                      "prompt": montar_prompt(prompts[(n, i)], direcao, regra_tema, limite_prompt)})
+        falantes = [descricao_curta(fichas[f]) if f in fichas else f
+                    for f in falantes_da_cena(partes[n]).get(i, [])]
+        plano.append({**item, "imagem": imagem, "destino": destino, "pronto": destino.exists(), "falantes": falantes,
+                      "prompt": montar_prompt(prompts[(n, i)], direcao, regra_tema, limite_prompt, falantes)})
 
     pendentes = [item for item in plano if not item["pronto"]]
     if args.limite is not None:
@@ -494,14 +548,19 @@ def main() -> int:
           f"{' | vai-e-volta em escalada/contexto' if args.boomerang else ''} -> {args.saida}/")
     print(f"Clipes: {len(plano)} no plano, {sum(i['pronto'] for i in plano)} prontos, {len(pendentes)} a gerar agora "
           f"({sum(i['duracao'] for i in pendentes)} s de vídeo) -> custo estimado {custo}")
+    total_plano = custo_estimado(provedor, modelo, [item["duracao"] for item in plano])
+    if args.modo == "hibrido" and not args.cenas and total_plano is not None and total_plano > TETO_HIBRIDO_USD:
+        avisos.append(f"híbrido custa US$ {total_plano:.2f} por história, acima do teto de US$ {TETO_HIBRIDO_USD:.2f}"
+                      + (": rode com --sem-fala para tirar as cenas de fala" if com_fala else ""))
     for a in avisos:
         print(f"  AVISO: {a}")
 
     if args.dry_run:
         for item in pendentes:
             vv = f", vai-e-volta cobre {2 * item['duracao']} s" if item["boomerang"] else ""
+            fala = f", fala: {' + '.join(item['falantes'])}" if item["falantes"] else ""
             print(f"  parte {item['parte']} cena {item['cena']:02d} [{item['bloco']}, {item['tela']:.1f} s na tela -> "
-                  f"clipe {item['duracao']} s{vv}]")
+                  f"clipe {item['duracao']} s{vv}{fala}]")
         tarifa = (f"US$ {MODELOS_WAVESPEED[modelo]['base']:.2f} por clipe + US$ {preco:.3f}/s além do 1º"
                   if provedor == "wavespeed" and modelo in MODELOS_WAVESPEED else
                   f"US$ {preco:.3f}/s" if preco else "preço por clipe")
@@ -509,7 +568,7 @@ def main() -> int:
         for modo in ("hibrido", "tudo"):
             linha = []
             for vai_volta in (False, True):
-                itens = planejar(roteiro, tempos, modo, None, vai_volta, provedor, modelo, max_seg)
+                itens = planejar(roteiro, tempos, modo, None, vai_volta, provedor, modelo, max_seg, com_fala)
                 segundos = sum(i["duracao"] for i in itens)
                 valor = custo_estimado(provedor, modelo, [i["duracao"] for i in itens])
                 linha.append(f"{'com' if vai_volta else 'sem'} --boomerang: {len(itens)} clipes, {segundos} s"

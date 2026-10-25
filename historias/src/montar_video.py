@@ -28,6 +28,7 @@ Saída:
 import argparse
 import glob
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -38,15 +39,19 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from gerar_roteiro import BIBLE, RAIZ, TENTATIVAS_API, erro_transitorio, ler_itens, ultima_historia
+from gerar_roteiro import (
+    BIBLE, CARTELA_CTA, FECHAMENTO, RAIZ, TENTATIVAS_API, erro_transitorio, ler_cores_falas, ler_itens, ultima_historia,
+)
 
 LARGURA, ALTURA, FPS = 1080, 1920, 30
 # TikTok só monetiza vídeo com 1 minuto ou mais: parte curta segura a última imagem (áudio com silêncio).
 MIN_DURACAO_VIDEO = 61.0
 ESCALA_KB = 2   # renderiza o zoom numa imagem 2x maior: sem isso o zoompan treme
 
-# Ritmo (referências trocam de plano a cada 2-4s).
-ALVO_TOMADA = 3.2        # s por enquadramento
+# Ritmo (referências trocam de plano a cada 2-4s): corte na pausa entre palavras e na troca de falante.
+MAX_PLANO, MIN_PLANO = 4.0, 1.5   # s por enquadramento
+JANELA_PAUSA = 0.8       # até quanto (s) o corte anda para cair numa pausa entre palavras
+ANTECIPA_CLIPE = 0.2     # o clipe da cena começa a andar 0,2s antes da fala (boca já em movimento)
 DUR_DISSOLVE = 0.25      # flash branco quando o bloco da história muda
 TRANSICAO = "fadewhite"
 CLOSE_FRACAO = 0.6       # altura do close em relação à imagem (mais fechado borra a imagem de 1K)
@@ -56,7 +61,6 @@ DUR_CARTELA = 2.0
 VOLUME_TRILHA = 0.30     # antes do ducking e da normalização
 VOLUME_TRILHA_DIALOGO = 0.22   # vozes sussurradas do diálogo competiam com o piano (avaliação do Gemini)
 VOLUME_WHOOSH, VOLUME_IMPACTO = 0.45, 0.9
-LUFS_ALVO = -14
 ESTEREO = "aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo"   # voz é mono, trilha é estéreo
 SFX = RAIZ / "assets" / "sfx"
 # Clima da trilha por bloco (seção "Trilhas" da bíblia). O hook herda o clima da tomada seguinte.
@@ -87,7 +91,21 @@ MOVIMENTO = {
 }
 FINAIS = {"cliffhanger", "cta", "pergunta", "fechamento"}
 
-ESTILO_ASS = f"""[Script Info]
+# Seção "Preset de edição" da bíblia; os valores daqui só valem se a seção faltar.
+PRESET_PADRAO = {"fonte": "Arial Black", "tamanho_legenda": "100", "contorno_legenda": "9", "topo_legenda": "1220",
+                 "tamanho_nome": "46", "lufs": "-14", "pico_real": "-1.5", "release_ducking": "250"}
+PRESET = {**PRESET_PADRAO, **ler_itens(BIBLE.read_text(encoding="utf-8"), "Preset de edição")}
+LUFS_ALVO = float(PRESET["lufs"])
+PICO_REAL = float(PRESET["pico_real"])
+RELEASE_DUCKING = int(PRESET["release_ducking"])
+TOPO_LEGENDA = int(PRESET["topo_legenda"])
+
+
+def estilo_ass() -> str:
+    """Cabeçalho ASS. Legenda ancorada pelo topo (alinhamento 8): se quebrar a linha cresce para baixo, e a etiqueta
+    do falante (caixa colorida, BorderStyle 3: a cor da caixa vem de \\3c) fica sempre logo acima dela."""
+    f, tam, cont, nome = PRESET["fonte"], int(PRESET["tamanho_legenda"]), int(PRESET["contorno_legenda"]), int(PRESET["tamanho_nome"])
+    return f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: {LARGURA}
 PlayResY: {ALTURA}
@@ -95,9 +113,10 @@ WrapStyle: 0
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Legenda,Arial Black,82,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,6,2,2,150,150,560,1
-Style: Cartela,Arial Black,130,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,2,0,1,9,3,5,80,80,0,1
-Style: CartelaSub,Arial Black,60,&H0000E5FF,&H0000E5FF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,5,2,5,80,80,0,1
+Style: Legenda,{f},{tam},&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,{cont},3,8,70,70,{TOPO_LEGENDA},1
+Style: Nome,{f},{nome},&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,1,0,3,10,0,2,0,0,0,1
+Style: Cartela,{f},130,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,2,0,1,9,3,5,80,80,0,1
+Style: CartelaSub,{f},60,&H0000E5FF,&H0000E5FF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,5,2,5,80,80,0,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -228,27 +247,76 @@ def tomadas(roteiro_parte: dict, tempos_parte: dict) -> list[dict]:
             lista[-1]["fim"] = s["fim"]
         else:
             lista.append({"cena": s["cena"], "inicio": s["inicio"], "fim": s["fim"], "bloco": bloco, "final": final})
+    # a pausa entre segmentos fica fora deles (gerar_voz): cada tomada vai até a seguinte começar, senão os buracos
+    # somam e a imagem adianta em relação à voz
+    if lista:
+        lista[0]["inicio"] = 0.0
+    for a, b in zip(lista, lista[1:]):
+        a["fim"] = b["inicio"]
     return lista
 
 
-def planejar(lista: list[dict], rostos_da_cena, animada=lambda cena: False) -> list[dict]:
-    """Quebra cada tomada longa em enquadramentos de ~3s alternando aberto e close nos rostos.
+def pausas_entre_palavras(segmentos: list[dict]) -> list[tuple[float, float]]:
+    """(meio, tamanho) de cada pausa entre duas palavras seguidas: onde um corte não pega a voz no meio."""
+    palavras = [w for s in segmentos for w in s["palavras"]]
+    return [((a["fim"] + b["inicio"]) / 2, b["inicio"] - a["fim"]) for a, b in zip(palavras, palavras[1:])]
 
-    Cena animada fica numa tomada só, aberta: o movimento vem do clipe e o rosto se desloca nele.
+
+def inicios_de_fala(segmentos: list[dict]) -> set[float]:
+    """Começo de cada fala de personagem: esse plano fica aberto (o falante está na imagem; o close iria num rosto
+    qualquer, porque o cache de rostos não diz de quem é cada rosto)."""
+    return {s["inicio"] for s in segmentos if e_fala(s)}
+
+
+def trocas_de_falante(segmentos: list[dict]) -> list[float]:
+    """Instantes em que outra voz começa (narração -> fala, fala -> narração): ali sempre entra um plano novo."""
+    return [b["inicio"] for a, b in zip(segmentos, segmentos[1:])
+            if a.get("falante", "protagonista") != b.get("falante", "protagonista")]
+
+
+def cortes_do_trecho(ini: float, fim: float, pausas: list[tuple[float, float]]) -> list[float]:
+    """Cortes internos de um trecho: planos de no máximo MAX_PLANO s, cada corte puxado para a pausa mais próxima
+    (até JANELA_PAUSA s; entre pausas igualmente perto, a maior), sem deixar plano com menos de MIN_PLANO s."""
+    n = math.ceil((fim - ini) / MAX_PLANO - 1e-6)
+    cortes = []
+    for j in range(1, n):
+        ideal = ini + (fim - ini) * j / n
+        anterior = cortes[-1] if cortes else ini
+        perto = [(abs(m - ideal) - 0.5 * tam, m) for m, tam in pausas
+                 if abs(m - ideal) <= JANELA_PAUSA and m - anterior >= MIN_PLANO and fim - m >= MIN_PLANO]
+        cortes.append(min(perto)[1] if perto else ideal)
+    return cortes
+
+
+def planejar(lista: list[dict], rostos_da_cena, segmentos: list[dict]) -> list[dict]:
+    """Quebra cada tomada em enquadramentos de 2-4s alternando aberto e close nos rostos (imagem ou clipe).
+
+    Troca de falante abre plano novo; os outros cortes caem na pausa entre palavras mais próxima. Trecho com menos
+    de MIN_PLANO s não vira plano: junta com o vizinho. O hook fica num plano só (zoom-in de abertura), salvo troca
+    de falante. Plano em que começa uma fala é aberto, e a alternância recomeça dele.
     """
+    pausas = pausas_entre_palavras(segmentos)
+    trocas = trocas_de_falante(segmentos)
+    falas = inicios_de_fala(segmentos)
     planos = []
     for t in lista:
-        dur = t["fim"] - t["inicio"]
-        n = 1 if t["bloco"] == "hook" or animada(t["cena"]) or dur < ALVO_TOMADA * 1.4 else max(1, round(dur / ALVO_TOMADA))
+        # trechos da tomada separados pela troca de falante; trecho curto se junta ao anterior
+        limites = [t["inicio"]]
+        for x in trocas:
+            if limites[-1] + MIN_PLANO <= x <= t["fim"] - MIN_PLANO:
+                limites.append(x)
+        limites.append(t["fim"])
+        cortes = []
+        for ini, fim in zip(limites, limites[1:]):
+            cortes += [ini] + ([] if t["bloco"] == "hook" else cortes_do_trecho(ini, fim, pausas))
+        cortes.append(t["fim"])
         rostos = rostos_da_cena(t["cena"])
         # mesma imagem da tomada anterior (punch-in do cliffhanger): começa no enquadramento oposto,
         # senão é close seguido de close no mesmo rosto e o corte não aparece
         mesma = bool(planos) and planos[-1]["cena"] == t["cena"]
-        comeca_close = (not planos[-1]["close"]) if mesma else False
-        for j in range(n):
-            ini = t["inicio"] + dur * j / n
-            fim = t["inicio"] + dur * (j + 1) / n
-            close = (j + comeca_close) % 2 == 1 and not animada(t["cena"])
+        close = planos[-1]["close"] if mesma else True   # invertido no 1º plano: tomada nova começa aberta
+        for j, (ini, fim) in enumerate(zip(cortes, cortes[1:])):
+            close = not close and not any(ini - 0.05 <= f < fim for f in falas)
             rosto = rostos[(j // 2) % len(rostos)] if close and rostos else None
             planos.append({**t, "inicio": ini, "fim": fim, "close": close, "rosto": rosto,
                            # flash só quando muda o bloco da história; o resto é corte seco
@@ -295,19 +363,27 @@ def zoom_expr(bloco: str, frames: int) -> tuple[str, str]:
     return mov["z"].replace("p", p), x
 
 
-def filtro_plano(plano: dict, frames: int, dims: tuple[int, int], congelado: bool = False, video: bool = False) -> str:
+def filtro_plano(plano: dict, frames: int, dims: tuple[int, int], congelado: bool = False, video: bool = False,
+                 espera: float = 0.0) -> str:
     """Recorte (se close) + Ken Burns; congelado = cartela final, parado no último quadro e sem cor.
 
     video = a entrada é o clipe da cena animada (curto): o mesmo Ken Burns do bloco das imagens corre por cima do
     clipe inteiro e continua sobre o último quadro, clonado até o fim da tomada; sem corte visível na emenda.
-    Clipe mais longo que a tomada é cortado no fim (pelo número de quadros).
+    Clipe mais longo que a tomada é cortado no fim (pelo número de quadros). `espera` = segundos parados no
+    primeiro quadro antes de o clipe andar (o clipe espera a fala). Close em vídeo = o mesmo recorte do rosto da
+    imagem, em fração do quadro (o clipe tem outra resolução).
     """
     w, h = LARGURA * ESCALA_KB, ALTURA * ESCALA_KB
     if video:
         primeiro = "trim=end_frame=1,setpts=PTS-STARTPTS," if congelado else ""
-        base = (f"{primeiro}fps={FPS},tpad=stop_mode=clone:stop_duration=600,"
-                f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}")
-        bloco = plano["bloco"]
+        parado = f"start_mode=clone:start_duration={espera:.3f}:" if espera > 0 else ""
+        base = f"{primeiro}fps={FPS},tpad={parado}stop_mode=clone:stop_duration=600,"
+        if plano["close"]:
+            x, y, cw, ch = caixa_close(*dims, plano["rosto"])
+            iw, ih = dims
+            base += f"crop=iw*{cw / iw:.4f}:ih*{ch / ih:.4f}:iw*{x / iw:.4f}:ih*{y / ih:.4f},"
+        base += f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}"
+        bloco = "close" if plano["close"] else plano["bloco"]
     elif plano["close"]:
         x, y, cw, ch = caixa_close(*dims, plano["rosto"])
         base = f"crop={cw}:{ch}:{x}:{y},scale={w}:{h}"
@@ -357,9 +433,30 @@ def agrupar(palavras: list[dict]) -> list[list[dict]]:
     return grupos
 
 
-def legendas_ass(tempos_parte: dict, cartela: tuple[float, float, str, str] | None) -> str:
-    """Legendas por grupo de palavras; cada segmento (frase do roteiro) começa uma legenda nova."""
-    grupos = [g for s in tempos_parte["segmentos"] for g in agrupar(s["palavras"])]
+def cor_ass(hexa: str) -> str:
+    """#RRGGBB -> &HBBGGRR& (ordem de cor do ASS)."""
+    return f"&H{hexa[5:7]}{hexa[3:5]}{hexa[1:3]}&".upper()
+
+
+def e_fala(s: dict) -> bool:
+    """Dito por um personagem (fala direta, ou hook/cliffhanger de outro papel), não pela narração."""
+    return s["tipo"] == "fala" or s.get("falante", "protagonista") != "protagonista"
+
+
+def legendas_ass(tempos_parte: dict, cartela: tuple[float, float, str, str] | None,
+                 cores: dict[str, str] | None = None, nomes: dict[str, str] | None = None) -> str:
+    """Legendas por grupo de palavras; cada segmento (frase do roteiro) começa uma legenda nova.
+
+    Com `cores` (narração com falas): a fala fica branca como a narração e, enquanto ela dura, uma etiqueta
+    pequena com o nome do personagem (caixa na cor dele) aparece logo acima da legenda.
+    """
+    grupos, etiquetas = [], []
+    for s in tempos_parte["segmentos"]:
+        grupos += agrupar(s["palavras"])
+        cor = cores.get(s.get("falante", "protagonista"), cores.get("figurante")) if cores and e_fala(s) else None
+        if cor and s["palavras"]:
+            nome = (nomes or {}).get(s.get("falante"), s.get("falante", "")).upper()
+            etiquetas.append((s["palavras"][0]["inicio"], s["palavras"][-1]["fim"] + 0.4, cor, nome))
     # formato diálogo: passagem de tempo ("3 SEMANAS DEPOIS") no alto da tela, no começo da fala
     linhas = [f"Dialogue: 2,{tempo_ass(s['inicio'])},{tempo_ass(s['inicio'] + 1.8)},CartelaSub,,0,0,0,,"
               f"{{\\fad(150,150)\\pos({LARGURA // 2},330)}}{s['cartela']}"
@@ -372,6 +469,10 @@ def legendas_ass(tempos_parte: dict, cartela: tuple[float, float, str, str] | No
             fim = min(fim, cartela[0])
         texto = " ".join(w["texto"] for w in g).upper()
         linhas.append(f"Dialogue: 0,{tempo_ass(inicio)},{tempo_ass(fim)},Legenda,,0,0,0,,{texto}")
+    for ini, fim, cor, nome in etiquetas:
+        fim = min(fim, cartela[0]) if cartela else fim
+        linhas.append(f"Dialogue: 1,{tempo_ass(ini)},{tempo_ass(fim)},Nome,,0,0,0,,"
+                      f"{{\\pos({LARGURA // 2},{TOPO_LEGENDA - 28})\\3c{cor_ass(cor)}}}{nome}")
     if cartela:
         ini, fim, titulo, sub = cartela
         # \fad + \t: entra com um "pop" (escala 140% -> 100%) em 0,25s
@@ -380,7 +481,7 @@ def legendas_ass(tempos_parte: dict, cartela: tuple[float, float, str, str] | No
         if sub:
             linhas.append(f"Dialogue: 1,{tempo_ass(ini + 0.3)},{tempo_ass(fim)},CartelaSub,,0,0,0,,"
                           f"{{\\fad(150,0)\\pos({LARGURA // 2},{ALTURA // 2 + 150})}}{sub}")
-    return ESTILO_ASS + "\n".join(linhas) + "\n"
+    return estilo_ass() + "\n".join(linhas) + "\n"
 
 
 # ---------------------------------------------------------------- som
@@ -404,7 +505,9 @@ def garantir_sfx(ffmpeg: str) -> None:
 # ---------------------------------------------------------------- montagem
 
 def montar_parte(ffmpeg: str, pasta: Path, roteiro_parte: dict, tempos_parte: dict, total_partes: int,
-                 rostos: dict, trilhas: dict[str, Path], destino: Path, pasta_clipes: str = "clipes") -> list[str]:
+                 rostos: dict, trilhas: dict[str, Path], destino: Path, pasta_clipes: str = "clipes",
+                 cores: dict[str, str] | None = None, nomes: dict[str, str] | None = None,
+                 cta: str | None = None) -> list[str]:
     n = roteiro_parte["numero"]
     avisos = []
     lista = tomadas(roteiro_parte, tempos_parte)
@@ -420,12 +523,18 @@ def montar_parte(ffmpeg: str, pasta: Path, roteiro_parte: dict, tempos_parte: di
             raise RuntimeError(f"Parte {n}: falta imagens/parte_{n}/cena_{cena:02d} (rode a etapa 2)")
     chave = lambda cena: imgs[cena].relative_to(pasta / "imagens").as_posix()
     animadas = {cena: c for cena in imgs if (c := clipe_da_cena(pasta, n, cena, pasta_clipes))}
-    planos = planejar(lista, lambda cena: rostos.get(chave(cena), []), lambda cena: cena in animadas)
+    planos = planejar(lista, lambda cena: rostos.get(chave(cena), []), tempos_parte["segmentos"])
     dims = {cena: dimensoes(ffmpeg, img) for cena, img in imgs.items()}
     dur_clipe = {cena: duracao_midia(ffmpeg, c) for cena, c in animadas.items()}
-    inicio_cena = {}
+    # o clipe da cena começa a andar um pouco antes da primeira fala dela (boca em movimento durante a fala);
+    # até lá fica parado no primeiro quadro, com o Ken Burns. Cena sem fala: anda desde o começo.
+    inicio_clipe, inicio_falas = {}, {}
     for p in planos:
-        inicio_cena.setdefault(p["cena"], p["inicio"])
+        inicio_clipe.setdefault(p["cena"], p["inicio"])
+    for s in tempos_parte["segmentos"]:
+        if e_fala(s) and s["cena"] in animadas and s["cena"] not in inicio_falas:
+            inicio_falas[s["cena"]] = s["inicio"]
+            inicio_clipe[s["cena"]] = max(inicio_clipe[s["cena"]], s["inicio"] - ANTECIPA_CLIPE)
     inicio_cartela = duracao - DUR_CARTELA
     cartela_plano = {**planos[-1], "inicio": inicio_cartela, "fim": duracao, "dissolve": False}
 
@@ -441,13 +550,17 @@ def montar_parte(ffmpeg: str, pasta: Path, roteiro_parte: dict, tempos_parte: di
             frames = round(p["fim"] * FPS) - round(p["inicio"] * FPS) + extra
             clipe = tmp / f"plano_{k:02d}.mp4"
             congelado = k == len(todos) - 1
+            espera = 0.0
             if p["cena"] in animadas:
                 # o clipe continua de onde a cena está: o cliffhanger e a cartela seguem o mesmo movimento
-                ponto = min(p["inicio"] - inicio_cena[p["cena"]], max(dur_clipe[p["cena"]] - 0.1, 0))
+                ponto = p["inicio"] - inicio_clipe[p["cena"]]
+                espera = max(-ponto, 0.0)
+                ponto = min(max(ponto, 0.0), max(dur_clipe[p["cena"]] - 0.1, 0))
                 entrada = ["-ss", f"{ponto:.3f}", "-i", str(animadas[p["cena"]]), "-an"]
             else:
                 entrada = ["-i", str(imgs[p["cena"]])]
-            filtro = filtro_plano(p, frames, dims[p["cena"]], congelado=congelado, video=p["cena"] in animadas)
+            filtro = filtro_plano(p, frames, dims[p["cena"]], congelado=congelado, video=p["cena"] in animadas,
+                                  espera=espera)
             rodar([ffmpeg, "-y", "-loglevel", "error", *entrada, "-vf", filtro,
                    "-frames:v", str(frames), "-c:v", "libx264", "-preset", "veryfast", "-crf", "14", str(clipe)])
             clipes.append(clipe)
@@ -456,9 +569,11 @@ def montar_parte(ffmpeg: str, pasta: Path, roteiro_parte: dict, tempos_parte: di
                 grupos.append({"inicio": round(p["inicio"] * FPS) / FPS, "clipes": []})
             grupos[-1]["clipes"].append(k)
 
-        titulo, sub = ("CONTINUA...", f"PARTE {n + 1} NO PERFIL") if n < total_partes else ("FIM", "COMENTA O QUE VOCÊ FARIA")
+        sub_cta = CARTELA_CTA.get(cta or "A", CARTELA_CTA["A"]).format(proxima=n + 1)
+        titulo, sub = ("CONTINUA...", sub_cta) if n < total_partes else ("FIM", "COMENTA O QUE VOCÊ FARIA")
         ass = destino / f"parte_{n}.ass"
-        ass.write_text(legendas_ass(tempos_parte, (inicio_cartela, duracao, titulo, sub)), encoding="utf-8")
+        ass.write_text(legendas_ass(tempos_parte, (inicio_cartela, duracao, titulo, sub), cores, nomes),
+                       encoding="utf-8")
         shutil.copy(ass, tmp / "legendas.ass")   # caminho relativo: o filtro subtitles não lida bem com "C:\"
 
         # --- vídeo: cortes secos = concat dentro do grupo; dissolve = xfade entre grupos.
@@ -481,7 +596,16 @@ def montar_parte(ffmpeg: str, pasta: Path, roteiro_parte: dict, tempos_parte: di
         # --- áudio: narração + trilha por clima (abaixa sob a voz) + efeitos, normalizado
         idx = len(clipes)
         cmd += ["-i", str(pasta / "voz" / f"parte_{n}.mp3")]
-        grafo.append(f"[{idx}:a]{ESTEREO},apad,atrim=0:{duracao:.3f}[voz_];[voz_]asplit=2[voz][voz_sc]")
+        gravacoes = [(s["inicio"], s["fim"]) for s in tempos_parte["segmentos"] if s.get("efeito") == "gravacao"]
+        if gravacoes:
+            # fala "de gravação" (patriarca): eco leve + passa-baixa só nos trechos marcados
+            janela = "+".join(f"between(t,{a:.3f},{b:.3f})" for a, b in gravacoes)
+            grafo.append(f"[{idx}:a]{ESTEREO},apad,atrim=0:{duracao:.3f}[voz_];[voz_]asplit=3[vlimpa][vgrav][voz_sc];"
+                         f"[vlimpa]volume=0:enable='{janela}'[vl];"
+                         f"[vgrav]aecho=0.8:0.6:60|120:0.35|0.2,lowpass=f=3200,volume=0:enable='not({janela})'[vg];"
+                         f"[vl][vg]amix=inputs=2:normalize=0[voz]")
+        else:
+            grafo.append(f"[{idx}:a]{ESTEREO},apad,atrim=0:{duracao:.3f}[voz_];[voz_]asplit=2[voz][voz_sc]")
         idx += 1
         musicas = []
         for j, (clima, ini, fim) in enumerate(climas(planos)):
@@ -501,7 +625,7 @@ def montar_parte(ffmpeg: str, pasta: Path, roteiro_parte: dict, tempos_parte: di
         sons = ["[voz]"]
         if musicas:
             grafo.append(f"{''.join(musicas)}amix=inputs={len(musicas)}:normalize=0,volume={VOLUME_TRILHA_DIALOGO if any(s["tipo"] == "fala" for s in tempos_parte["segmentos"]) else VOLUME_TRILHA}[mus];"
-                         f"[mus][voz_sc]sidechaincompress=threshold=0.02:ratio=6:attack=30:release=450[trilha]")
+                         f"[mus][voz_sc]sidechaincompress=threshold=0.02:ratio=6:attack=30:release={RELEASE_DUCKING}[trilha]")
             sons.append("[trilha]")
         else:
             avisos.append(f"Parte {n}: sem trilha (rode src/gerar_trilhas.py)")
@@ -517,7 +641,11 @@ def montar_parte(ffmpeg: str, pasta: Path, roteiro_parte: dict, tempos_parte: di
             sons.append(f"[s{j}]")
             idx += 1
         grafo.append(f"{''.join(sons)}amix=inputs={len(sons)}:duration=first:normalize=0,"
-                     f"loudnorm=I={LUFS_ALVO}:TP=-1.5:LRA=11,aresample=44100[a]")
+                     # loudnorm sozinho passa do teto em pico real; o limitador em 4x a taxa segura os picos entre
+                     # amostras (o AAC ainda soma um pouco: o teto do limitador fica 0,5 dB abaixo)
+                     f"loudnorm=I={LUFS_ALVO}:TP={PICO_REAL}:LRA=11,aresample=176400,"
+                     f"alimiter=limit={10 ** ((PICO_REAL - 0.5) / 20):.4f}:attack=1:release=60:level=false,"
+                     f"aresample=44100[a]")
 
         saida = destino / f"parte_{n}.mp4"
         (tmp / "grafo.txt").write_text(";\n".join(grafo), encoding="utf-8")
@@ -553,6 +681,9 @@ def main() -> int:
     tempos = {p["numero"]: p for p in json.loads((pasta / "voz" / "tempos.json").read_text(encoding="utf-8"))["partes"]}
     trilhas = {k: RAIZ / "assets" / "trilha" / f"{k}.mp3" for k in ler_itens(BIBLE.read_text(encoding="utf-8"), "Trilhas")}
     trilhas = {k: v for k, v in trilhas.items() if v.exists()}
+    # narração com falas: legenda da fala na cor do personagem (bíblia, "Cores das falas"), com o nome dele
+    cores = ler_cores_falas(BIBLE.read_text(encoding="utf-8")) if roteiro.get("formato") != "dialogo" else None
+    nomes = {p["papel"]: p["nome"] for p in roteiro.get("personagens", [])}
     partes = [p for p in roteiro["partes"] if not args.partes or p["numero"] in args.partes]
     print(f"História: {roteiro['titulo']}  ({pasta.name})")
 
@@ -583,16 +714,18 @@ def main() -> int:
             continue
         try:
             avisos += montar_parte(ffmpeg, pasta, p, tempos[p["numero"]], len(roteiro["partes"]),
-                                   rostos, trilhas, destino, args.clipes)
+                                   rostos, trilhas, destino, args.clipes, cores, nomes, roteiro.get("cta"))
         except RuntimeError as e:
             print(str(e), file=sys.stderr)
             return 1
-        # Texto do post pronto para copiar: legenda + hashtags do roteiro. No diálogo a pergunta de
-        # engajamento não é falada, então vai na legenda do post.
+        # Texto do post pronto para copiar: legenda + pergunta + hashtags. A pergunta não é falada (final
+        # enxuto); ela também vai no comentário fixado, com o convite da última parte.
         hashtags = " ".join(f"#{h.lstrip('#')}" for h in p["hashtags"])
-        pergunta = f"\n\n{p['pergunta_engajamento']}" if roteiro.get("formato") == "dialogo" else ""
+        pergunta = p.get("pergunta_engajamento", "").strip()
         (destino / f"post_parte_{p['numero']}.txt").write_text(
-            f"{p['legenda_post']}{pergunta}\n\n{hashtags}\n", encoding="utf-8")
+            f"{p['legenda_post']}\n\n{pergunta}\n\n{hashtags}\n", encoding="utf-8")
+        fixado = pergunta if p["numero"] < len(roteiro["partes"]) else f"{pergunta} {FECHAMENTO}".strip()
+        (destino / f"comentario_fixado_parte_{p['numero']}.txt").write_text(fixado + "\n", encoding="utf-8")
     for a in avisos:
         print(f"  AVISO: {a}")
     return 0
