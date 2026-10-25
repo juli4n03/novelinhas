@@ -194,6 +194,26 @@ python src/montar_video.py --pasta output/<data>-<slug> --clipes clipes_vidu --s
   dono (2026-10-24).
 - Para usar: `ANIMAR_PROVIDER=dashscope` no `.env` (e `ANIMAR_MODEL`, se não for o Vidu).
 
+## Etapa 1b — plano a plano (experimental)
+
+Transforma partes prontas (roteiro + voz) num plano gerado por frase, no ritmo das referências: cada plano tem
+enquadramento e ação próprios (o Gemini de texto dirige, free tier) e vira imagem + clipe. Sai uma história
+derivada `output/<história>-planos/`; a original fica intacta.
+
+```bash
+python src/gerar_planos.py --pasta output/<história> --partes 1 --dry-run   # planos pelos tempos da voz
+python src/gerar_planos.py --pasta output/<história> --partes 1             # direção dos planos (Gemini)
+python src/gerar_imagens.py --pasta output/<história>-planos                 # 1 imagem por plano (pago)
+python src/animar_cenas.py --pasta output/<história>-planos --cenas 1:0 1:1 ... --max-seg 8   # 1 clipe por plano
+python src/montar_video.py --pasta output/<história>-planos --sem-rostos     # sem closes por recorte
+```
+
+- Frase de até 6 s = 1 plano; mais longa vira 2 (na pausa entre palavras); o hook vira ação + close aos 2,5 s; o CTA
+  fica no plano do cliffhanger.
+- História feita com elenco antigo: `--bible <bíblia daquela época>` (fichas) e as referências antigas no
+  `gerar_imagens`. As fichas usadas ficam em `roteiro.json` → `fichas_elenco`.
+- Teste na Parte 1 da Dona Pimenta (2026-10-25): 18 planos, 17 clipes, US$ 1,88; 2% de quadros parados (v3: 6%).
+
 ## O que a etapa 3 entrega
 
 - `voz/parte_N.mp3`: narração completa da parte (MP3 24 kHz, 48 kbps).

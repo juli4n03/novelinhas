@@ -3,6 +3,20 @@
 O que mudou, por quê e quanto custou. Mais novo primeiro. Datas em horário de Brasília.
 Decisões vigentes e armadilhas ficam no `CLAUDE.md`; comandos no `README.md`.
 
+## 2026-10-25 (noite) — teste plano a plano
+
+- Pergunta do dono: por que as referências parecem tão melhores? Medido (ffmpeg): têm **metade da nossa resolução**
+  (576x1024) e cortam menos (10–14 cortes/min contra 27), mas cada plano é uma geração nova com ação; os nossos closes
+  eram recortes da mesma imagem. Não é (só) modelo: é estrutura.
+- Etapa experimental `gerar_planos.py`: um plano gerado por frase, numa história derivada `<pasta>-planos`.
+- Teste na Parte 1 da Dona Pimenta (elenco antigo, fichas e referências do histórico do repositório): 18 planos;
+  18 imagens + 2 refeitas (texto "SALT"; humana no fundo) = US$ 0,67; 17 clipes WaveSpeed, 70 s = US$ 1,21.
+  **Total US$ 1,88.**
+- Medido: 19,7 cortes/min, movimento médio 10,1 e 2% de quadros quase parados (referências: 9,6–14 cortes/min,
+  10–11,5 e 2–3%; v3: 27,1, 8,0 e 6%). Drive: `validacao/…-P1-PLANO-A-PLANO/` e `historias/…-planos/`.
+- Pendente: a Chuchu sai de camiseta cinza nos closes (a ficha não descreve o que aparece do ombro para cima);
+  mãos da sogra esverdeadas na c06.
+
 ## 2026-10-25 (noite) — regras de hook pelo acervo de referências
 
 - Ferramenta `referencias/baixar.py` (PR #13): 4 vídeos no acervo (@novelinhafrute, @storysanimateds,
