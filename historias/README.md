@@ -73,14 +73,17 @@ python src/gerar_voz.py --voz pt-BR-ThalitaMultilingualNeural --velocidade +5%  
 - `--inspiracao`: um `.md` com as batidas de um vídeo de referência (em `docs/inspiracoes/`). O modelo usa a
   estrutura e o tipo de virada, com fatos, objetos e falas próprios (nada de enredo reconhecível).
 - **Vozes por personagem** (formato narração): a protagonista narra e os outros personagens têm falas curtas com a
-  própria voz. O elenco (edge-tts: voz | rate | pitch) fica na seção "Vozes (elenco fixo)" da bíblia; a cor da
-  legenda de cada fala, em "Cores das falas". Para ajustar um timbre, mude a bíblia e rode `--amostras` de novo:
+  própria voz. As falas saem no Gemini TTS (voz por papel em "Vozes do diálogo (Gemini TTS)", cache em
+  `voz/falas/`; `--falas-edge` ou cota esgotada → elenco edge-tts de "Vozes (elenco fixo)"); a cor da etiqueta
+  com o nome de quem fala, em "Cores das falas". Para ajustar um timbre, mude a bíblia e rode `--amostras` de novo:
   `assets/vozes/amostra_<papel>.mp3` (mesma frase em todas) e `amostras_todas.mp3` (as 9 em sequência).
 - O roteiro marca com `[FALA]` onde cada fala entra na narração da cena; `roteiro.json` → `segmentos` traz
   `falante` em todos os trechos. Avisos: fala com mais de 12 palavras, duas falas seguidas, mais de 30% da parte em
   fala, falante sem voz ou fora do elenco, quem fala fora da imagem.
-- Na voz: 150 ms de silêncio antes de cada fala e 250 ms depois; o patriarca sai marcado `efeito: "gravacao"`
-  (eco e passa-baixa aplicados na montagem). `tempos.json` traz `falante`, `voz` e palavras/s por falante.
+- Na voz: o silêncio que o TTS põe em volta de cada trecho é cortado (narração pelos tempos das palavras; fala
+  pela energia) e as emendas têm pausa fixa: 0,25 s entre frases, 0,35 s na troca de voz, 0,6 s antes do
+  cliffhanger. O patriarca sai marcado `efeito: "gravacao"` (eco e passa-baixa na montagem). `tempos.json` traz
+  `falante`, palavras/s e F0 mediano por falante; AVISO quando o tom de uma fala fica a menos de 15% da narradora.
 
 Voz da narradora e velocidade podem ir em `TTS_VOZ` / `TTS_VELOCIDADE` no `.env` (o padrão é a `protagonista` da
 bíblia). Se mudar, remeça as palavras por segundo (o `tempos.json` traz `palavras_por_segundo`) e atualize
@@ -240,13 +243,20 @@ python src/montar_video.py --partes 1 --sobrescrever # refaz só a Parte 1
 python src/montar_video.py --sem-rostos              # não chama o Gemini (close no centro)
 ```
 
-- Ritmo: troca de enquadramento a cada ~3s (plano aberto / close no rosto). Os rostos são localizados
-  pelo Gemini (grátis) e guardados em `imagens/rostos.json`.
+- Ritmo: planos de 1,5 a 4 s alternando aberto e close no rosto, também nas cenas animadas. Troca de falante
+  sempre abre plano novo; os outros cortes caem na pausa entre palavras mais próxima; o plano em que começa uma
+  fala fica aberto (quem fala está na imagem). Os rostos são localizados pelo Gemini (grátis) e guardados em
+  `imagens/rostos.json`.
+- Cena animada com fala: o clipe fica parado no 1º quadro (com o Ken Burns) e anda 0,2 s antes da fala, para a
+  boca mexer enquanto o personagem fala.
 - Corte seco quando muda a imagem; flash branco curto quando muda o bloco da história.
 - Movimento pelo `bloco` da cena (tabela de câmera da bíblia).
 - Som: trilha por clima (`assets/trilha/`, troca conforme o bloco, abaixa sob a voz), whoosh na mudança
-  de bloco e impacto na virada e no final (`assets/sfx/`, sintetizados), tudo normalizado em -14 LUFS.
-- Legendas de até 3 palavras em Arial Black, sincronizadas por palavra; o `.ass` fica em `video/`.
+  de bloco e impacto na virada e no final (`assets/sfx/`, sintetizados), tudo normalizado em -14 LUFS com
+  limitador de pico (-1,5 dBTP); a trilha volta em 250 ms depois da voz.
+- Legendas de até 3 palavras em Arial Black 100 com contorno 9, sincronizadas por palavra; na fala, etiqueta
+  pequena com o nome na cor do personagem acima da legenda. Valores na seção "Preset de edição" da bíblia; o
+  `.ass` fica em `video/`.
 - Cartela final: último quadro congelado em preto e branco + "CONTINUA... PARTE N NO PERFIL" (ou "FIM").
   Partes curtas ganham tempo na última imagem para passar de 61s (mínimo para monetizar).
 - Saída: `video/parte_N.mp4` (1080x1920, 30 fps) e `video/post_parte_N.txt` (legenda + hashtags do post).

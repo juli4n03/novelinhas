@@ -3,6 +3,37 @@
 O que mudou, por quê e quanto custou. Mais novo primeiro. Datas em horário de Brasília.
 Decisões vigentes e armadilhas ficam no `CLAUDE.md`; comandos no `README.md`.
 
+## 2026-10-25 (tarde) — diagnóstico da esteira: 9 correções
+
+Diagnóstico do dono sobre "A Vergonha de Dona Pimenta"; todas aplicadas no PR #11.
+
+| # | Correção | Onde |
+| --- | --- | --- |
+| 1 | Silêncio do TTS cortado; pausas fixas (0,25 / 0,35 / 0,6 s) | `gerar_voz.py` |
+| 2 | Clipe parado no 1º quadro até 0,2 s antes da fala; `animar_cenas` pede fala + 0,4 s | `montar_video.py`, `animar_cenas.py` |
+| 3 | Planos de 1,5–4 s, corte na pausa entre palavras e na troca de falante, também em cena animada | `montar_video.py` |
+| 4 | Sem humanos no tema frutas (sufixo + conferência do Gemini) | bíblia, `gerar_imagens.py` |
+| 5 | Elenco por família + validação que bloqueia | bíblia, `gerar_roteiro.py`, `gerar_imagens.py` |
+| 6 | Falas no Gemini TTS + checagem de F0 contra a narradora | `gerar_voz.py` |
+| 7 | Preset de edição: legenda 100/contorno 9, etiqueta do falante, limitador -1,5 dBTP, ducking 250 ms | bíblia, `montar_video.py` |
+| 8 | Final enxuto (CTA curto, pergunta no post e no comentário fixado) | bíblia, `gerar_roteiro.py`, `montar_video.py` |
+| 9 | Conferência visual contra as referências; referências das frutas refeitas (US$ 0,27) | `gerar_imagens.py`, `assets/personagens/frutas/` |
+
+Medido na Dona Pimenta (voz refeita de graça, imagens e clipes reaproveitados, `video_v2/`):
+
+| | v1 | v2 |
+| --- | --- | --- |
+| Duração das partes | 85 / 79 / 75 s | 73 / 68 / 65 s |
+| Silêncio > 0,4 s na voz (por parte) | 16–18 s, máx 1,36 s | 8 s, máx 0,88 s |
+| Pico real | -1,3 / -1,4 dBTP | -1,9 dBTP |
+| Loudness | -13,7 a -14,2 LUFS | -14,0 a -14,6 LUFS |
+| Planos | ~3 s fixos, cena animada inteira | mediana 2,8 s (1,8–4,0 s) |
+
+- Bug achado no caminho: as pausas novas ficam fora dos segmentos e a montagem deixava buracos entre tomadas (imagem
+  adiantada ~1 s aos 20 s). Corrigido emendando as tomadas.
+- F0: a aliada (Gemini) e a sogra gritando ficam a menos de 15% do tom da narradora (AVISO, sem bloquear).
+- A Dona Pimenta continua com o elenco antigo (Batata); o elenco por família vale para as próximas histórias.
+
 ## 2026-10-25 — recomeço com vozes por personagem
 
 - **Limpeza:** a pedido do dono, todas as histórias anteriores foram apagadas no Mac (`output/`) e em `historias/`
