@@ -53,7 +53,8 @@ MIN_SEGUNDOS, MAX_SEGUNDOS = 60, 90
 # só a Francisca dava 2,78-2,81). Mudou voz/velocidade? Remeça.
 PALAVRAS_POR_SEGUNDO = 2.6
 MAX_PALAVRAS_HOOK = 9     # bíblia: hook com até 9 palavras (~3s)
-MAX_SEGUNDOS_HOOK = 3.8   # tolerância na voz real: hooks de 9 palavras mediram 3,5-3,6s (com o silêncio do fim do trecho)
+MAX_SEGUNDOS_HOOK = 3.8
+MAX_PALAVRAS_PERGUNTA_TELA = 6   # bíblia: pergunta do hook no alto da tela   # tolerância na voz real: hooks de 9 palavras mediram 3,5-3,6s (com o silêncio do fim do trecho)
 # O código acrescenta só o CTA curto depois do cliffhanger; o modelo escreve o resto.
 RESERVA_CTA = 4   # final enxuto: só "Parte 2 no perfil." depois do cliffhanger
 # O modelo escreve sistematicamente abaixo do pedido (165-186 palavras pedindo 158-213) e < 60s
@@ -84,6 +85,7 @@ CITACAO = re.compile(r"[\"“”]|(?<!\w)'[^']{3,}'")   # fala entre aspas dentr
 MARCA_FALA = "[FALA]"    # na narração da cena, onde entra cada fala (formato narração)
 MAX_PERSONAGENS_IMAGEM = 2
 CRIANCAS = re.compile(r"\b(child|children|kid|kids|boy|boys|girl|girls|baby|toddler|teen|teenager)\b", re.I)
+SEM_CRIANCAS = re.compile(r"\bno (child|children|kids|babies|toddlers|teens|teenagers)\b", re.I)
 POLICIA = re.compile(r"pol[ií]cia|policia|delegad|viatura|pris[aã]o|algema", re.I)
 PROVERBIO = re.compile(r"justiça (tarda|sempre|não falha)|mentira tem perna|aqui se faz", re.I)
 # O canal é animação 3D: prompt pedindo foto ou realismo sai fora da identidade visual.
@@ -237,9 +239,12 @@ def montar_esquema(papeis: list[str], justicas: list[str]) -> dict:
         "falante_hook": falante,
         "personagens_hook": papeis_imagem,
         "prompt_imagem_hook": texto,
-        "cenas": {"type": "array", "minItems": MIN_CENAS, "maxItems": MAX_CENAS, "items": cena},
+        # Sem minItems/maxItems: com "pergunta_tela" o esquema passou de novo do limite de complexidade (400 genérico;
+        # bisseção de 2026-10-25). A quantidade (MIN_CENAS a MAX_CENAS) vai no prompt e em validar().
+        "cenas": {"type": "array", "items": cena},
         "cliffhanger": texto,
         "falante_cliffhanger": falante,
+        "pergunta_tela": texto,
         "pergunta_engajamento": texto,
         "legenda_post": texto,
         # Sem minItems/maxItems: com o campo "falas" o esquema passou do limite de complexidade da API (400 genérico;
@@ -288,6 +293,7 @@ def montar_esquema_dialogo(papeis: list[str], justicas: list[str]) -> dict:
         # (400 INVALID_ARGUMENT genérico; bisseção em 2026-10-23). A quantidade é pedida no prompt
         # e conferida em validar_dialogo().
         "cenas": {"type": "array", "items": cena},
+        "pergunta_tela": texto,
         "pergunta_engajamento": texto,
         "legenda_post": texto,
         "hashtags": {"type": "array", "minItems": 5, "maxItems": 8, "items": texto},
@@ -523,6 +529,8 @@ Regras de saída:
   A narração da cena 1 continua a partir do hook; não repita o hook nela.
 - O "cliffhanger" das partes 1 e 2 corta no pior momento. Na parte {TOTAL_PARTES} é o desfecho
   com a virada/justiça.
+- "pergunta_tela": a pergunta que fica no alto da tela nos 3 primeiros segundos (regras de hook da bíblia):
+  até {MAX_PALAVRAS_PERGUNTA_TELA} palavras, termina em "?", é a dúvida que o hook abre, sem entregar a resposta.
 - "pergunta_engajamento": uma pergunta de opinião curta para os comentários.
 - "legenda_post": texto da descrição do post (1 a 2 linhas), sem hashtags.
 - "hashtags": 5 a 8 hashtags em pt-BR, sem o símbolo #.
@@ -576,6 +584,8 @@ Regras de saída:
   Escreva-o antes das partes e mantenha os MESMOS fatos nas 3 partes.
 - Partes 1 e 2 terminam na fala do pior momento. A Parte {TOTAL_PARTES} termina na vitória da protagonista
   ou no choque do antagonista. Ninguém fala CTA ("parte 2 no perfil"): isso vai na cartela, pelo código.
+- "pergunta_tela": pergunta de até {MAX_PALAVRAS_PERGUNTA_TELA} palavras, terminada em "?", que fica no alto da tela
+  nos 3 primeiros segundos: a dúvida que a primeira fala abre, sem entregar a resposta (regras de hook da bíblia).
 - "pergunta_engajamento": pergunta de opinião curta para os comentários (vai na legenda do post).
 - "legenda_post": texto da descrição do post (1 a 2 linhas), sem hashtags. "hashtags": 5 a 8, sem #.
 - {regra_nomes(tema)} Nada de marcas, famosos ou novelas reais.
@@ -644,6 +654,7 @@ def exemplo_dry_run(arquetipo: str, fichas: dict[str, str], estilo_cena: str) ->
             ],
             "cliffhanger": "Você nunca vai ser dona de nada aqui.",
             "falante_cliffhanger": "sogra",
+            "pergunta_tela": "POR QUE ELA FEZ ISSO?",
             "pergunta_engajamento": "Você perdoaria?",
             "legenda_post": f"Parte {n} — o que ela fez eu nunca vou esquecer.",
             "hashtags": ["novelinha", "historiasreais", "sogra", "familia", "drama"],
@@ -697,7 +708,8 @@ def exemplo_dry_run_dialogo(arquetipo: str, fichas: dict[str, str], estilo_cena:
                 "personagens": falante if ficha else "",
                 "prompt_imagem": "" if reusar else f"{ficha}, medium close-up, speaking, humble rural house kitchen, {fim}",
             })
-        partes.append({"numero": n, "cenas": cenas, "pergunta_engajamento": "Você abriria a bolsa?",
+        partes.append({"numero": n, "cenas": cenas, "pergunta_tela": "O QUE TEM NA BOLSA?",
+                       "pergunta_engajamento": "Você abriria a bolsa?",
                        "legenda_post": f"Parte {n} — a sogra armou e eu descobri.",
                        "hashtags": ["novelinha", "sogra", "familia", "drama", "novelinhadefrutas"]})
     return {
@@ -897,7 +909,7 @@ def validar_falas(roteiro: dict, vozes: dict) -> list[str]:
 
 
 def validar_dialogo(roteiro: dict) -> list[str]:
-    avisos = []
+    avisos = validar_pergunta_tela(roteiro)
     for p in roteiro["partes"]:
         palavras = sum(contar_palavras(re.sub(r"<[^>]+>", "", c["fala"])) for c in p["cenas"])
         if not (MIN_PALAVRAS_DIALOGO <= palavras <= MAX_PALAVRAS_DIALOGO):
@@ -913,8 +925,21 @@ def validar_dialogo(roteiro: dict) -> list[str]:
     return avisos
 
 
-def validar(roteiro: dict) -> list[str]:
+def validar_pergunta_tela(roteiro: dict) -> list[str]:
+    """Bíblia (regras de hook): pergunta curta no alto da tela, terminada em "?"."""
     avisos = []
+    for p in roteiro["partes"]:
+        pergunta = (p.get("pergunta_tela") or "").strip()
+        if not pergunta:
+            avisos.append(f"Parte {p['numero']}: sem pergunta_tela (o hook fica sem pergunta na tela)")
+        elif contar_palavras(pergunta) > MAX_PALAVRAS_PERGUNTA_TELA or not pergunta.endswith("?"):
+            avisos.append(f"Parte {p['numero']}: pergunta_tela fora da regra (até {MAX_PALAVRAS_PERGUNTA_TELA} "
+                          f"palavras, termina em ?) -> {pergunta[:60]}")
+    return avisos
+
+
+def validar(roteiro: dict) -> list[str]:
+    avisos = validar_pergunta_tela(roteiro)
     for p in roteiro["partes"]:
         n = sum(contar_palavras(s["texto"]) for s in p["segmentos"])   # sem os "PAPEL:" do texto do TTS
         segundos = n / PALAVRAS_POR_SEGUNDO
@@ -955,8 +980,10 @@ def validar_regras(roteiro: dict, fichas: dict[str, str], anteriores: list[dict]
                 avisos.append(f"{onde}: prompt sem o sufixo de render da bíblia (estilo pode sair fora do padrão)")
             if FOTOREALISTA.search(prompt):
                 avisos.append(f"{onde}: prompt pede '{FOTOREALISTA.search(prompt).group(0)}' (canal é animação 3D)")
-            if CRIANCAS.search(prompt):
-                avisos.append(f"{onde}: imagem com criança ({CRIANCAS.search(prompt).group(0)})")
+            # "no children" do sufixo de render das frutas é a proibição, não uma criança na cena
+            crianca = CRIANCAS.search(SEM_CRIANCAS.sub("", prompt))
+            if crianca:
+                avisos.append(f"{onde}: imagem com criança ({crianca.group(0)})")
             for papel, padrao in CITADO_SEM_FICHA.items():
                 m = padrao.search(prompt)
                 if m and papel not in papeis:

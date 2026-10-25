@@ -247,6 +247,9 @@ python src/montar_video.py --sem-rostos              # não chama o Gemini (clos
   sempre abre plano novo; os outros cortes caem na pausa entre palavras mais próxima; o plano em que começa uma
   fala fica aberto (quem fala está na imagem). Os rostos são localizados pelo Gemini (grátis) e guardados em
   `imagens/rostos.json`.
+- Gancho (regras de hook da bíblia): efeito de impacto em 0 s, corte para o close até 2,5 s (na pausa entre
+  palavras), legenda de no máximo 2 palavras no hook e a `pergunta_tela` do roteiro no alto da tela nos 3
+  primeiros segundos. Valores na seção "Preset de edição" da bíblia.
 - Cena animada com fala: o clipe fica parado no 1º quadro (com o Ken Burns) e anda 0,2 s antes da fala, para a
   boca mexer enquanto o personagem fala.
 - Corte seco quando muda a imagem; flash branco curto quando muda o bloco da história.

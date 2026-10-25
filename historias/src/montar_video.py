@@ -93,12 +93,20 @@ FINAIS = {"cliffhanger", "cta", "pergunta", "fechamento"}
 
 # Seção "Preset de edição" da bíblia; os valores daqui só valem se a seção faltar.
 PRESET_PADRAO = {"fonte": "Arial Black", "tamanho_legenda": "100", "contorno_legenda": "9", "topo_legenda": "1220",
-                 "tamanho_nome": "46", "lufs": "-14", "pico_real": "-1.5", "release_ducking": "250"}
+                 "tamanho_nome": "46", "lufs": "-14", "pico_real": "-1.5", "release_ducking": "250",
+                 "sfx_hook": "impacto", "corte_hook": "2.5", "palavras_legenda_hook": "2", "dur_pergunta_tela": "3.0",
+                 "topo_pergunta": "300"}
 PRESET = {**PRESET_PADRAO, **ler_itens(BIBLE.read_text(encoding="utf-8"), "Preset de edição")}
 LUFS_ALVO = float(PRESET["lufs"])
 PICO_REAL = float(PRESET["pico_real"])
 RELEASE_DUCKING = int(PRESET["release_ducking"])
 TOPO_LEGENDA = int(PRESET["topo_legenda"])
+# gancho (bíblia, regras de hook)
+SFX_HOOK = "" if PRESET["sfx_hook"] == "nenhum" else PRESET["sfx_hook"]
+CORTE_HOOK = float(PRESET["corte_hook"])
+PALAVRAS_LEGENDA_HOOK = int(PRESET["palavras_legenda_hook"])
+DUR_PERGUNTA_TELA = float(PRESET["dur_pergunta_tela"])
+TOPO_PERGUNTA = int(PRESET["topo_pergunta"])
 
 
 def estilo_ass() -> str:
@@ -115,6 +123,7 @@ WrapStyle: 0
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 Style: Legenda,{f},{tam},&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,{cont},3,8,70,70,{TOPO_LEGENDA},1
 Style: Nome,{f},{nome},&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,1,0,3,10,0,2,0,0,0,1
+Style: Pergunta,{f},66,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,1,0,3,16,0,8,90,90,{TOPO_PERGUNTA},1
 Style: Cartela,{f},130,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,2,0,1,9,3,5,80,80,0,1
 Style: CartelaSub,{f},60,&H0000E5FF,&H0000E5FF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,5,2,5,80,80,0,1
 
@@ -288,12 +297,22 @@ def cortes_do_trecho(ini: float, fim: float, pausas: list[tuple[float, float]]) 
     return cortes
 
 
+def corte_do_hook(ini: float, fim: float, pausas: list[tuple[float, float]]) -> float | None:
+    """Primeiro corte do vídeo: a pausa entre palavras mais perto de CORTE_HOOK s, sem passar dele e sem deixar plano
+    com menos de 1 s; sem pausa boa, o próprio CORTE_HOOK. None se o trecho já acaba antes."""
+    limite = ini + CORTE_HOOK
+    if fim - ini <= CORTE_HOOK + 0.5:
+        return None
+    perto = [m for m, _ in pausas if ini + 1.0 <= m <= limite and fim - m >= 1.0]
+    return max(perto) if perto else limite
+
+
 def planejar(lista: list[dict], rostos_da_cena, segmentos: list[dict]) -> list[dict]:
     """Quebra cada tomada em enquadramentos de 2-4s alternando aberto e close nos rostos (imagem ou clipe).
 
     Troca de falante abre plano novo; os outros cortes caem na pausa entre palavras mais próxima. Trecho com menos
-    de MIN_PLANO s não vira plano: junta com o vizinho. O hook fica num plano só (zoom-in de abertura), salvo troca
-    de falante. Plano em que começa uma fala é aberto, e a alternância recomeça dele.
+    de MIN_PLANO s não vira plano: junta com o vizinho. O primeiro plano (gancho) corta para o close até CORTE_HOOK s.
+    Plano em que começa uma fala é aberto, e a alternância recomeça dele.
     """
     pausas = pausas_entre_palavras(segmentos)
     trocas = trocas_de_falante(segmentos)
@@ -308,7 +327,12 @@ def planejar(lista: list[dict], rostos_da_cena, segmentos: list[dict]) -> list[d
         limites.append(t["fim"])
         cortes = []
         for ini, fim in zip(limites, limites[1:]):
-            cortes += [ini] + ([] if t["bloco"] == "hook" else cortes_do_trecho(ini, fim, pausas))
+            if not planos and ini == limites[0]:
+                # gancho (bíblia, regras de hook): o primeiro corte, para o close, sai até CORTE_HOOK s
+                hook = corte_do_hook(ini, fim, pausas)
+                cortes += [ini] + ([hook] + cortes_do_trecho(hook, fim, pausas) if hook else [])
+            else:
+                cortes += [ini] + cortes_do_trecho(ini, fim, pausas)
         cortes.append(t["fim"])
         rostos = rostos_da_cena(t["cena"])
         # mesma imagem da tomada anterior (punch-in do cliffhanger): começa no enquadramento oposto,
@@ -412,21 +436,27 @@ def tempo_ass(t: float) -> str:
     return f"{cs // 360000}:{cs // 6000 % 60:02d}:{cs // 100 % 60:02d}.{cs % 100:02d}"
 
 
-def agrupar(palavras: list[dict]) -> list[list[dict]]:
-    """Até 3 palavras por legenda; quebra em pausa longa; não termina em palavra fraca; sem palavra órfã no fim."""
+def agrupar(palavras: list[dict], maximo: int = PALAVRAS_POR_LEGENDA) -> list[list[dict]]:
+    """Até `maximo` palavras por legenda; quebra em pausa longa; não termina em palavra fraca; sem palavra órfã no
+    fim."""
     grupos, atual = [], []
     for w in palavras:
         pausa = bool(atual) and w["inicio"] - atual[-1]["fim"] > PAUSA_QUEBRA
-        if atual and (len(atual) == PALAVRAS_POR_LEGENDA or pausa):
+        if atual and (len(atual) == maximo or pausa):
             sobra = []
-            while not pausa and len(atual) > 1 and atual[-1]["texto"].lower() in FRACAS:
+            # empurra a palavra fraca do fim para a legenda seguinte, mas nunca deixa para trás só palavras fracas
+            # ("DA" sozinho na tela)
+            while (not pausa and len(atual) > 1 and atual[-1]["texto"].lower() in FRACAS
+                   and not all(w["texto"].lower() in FRACAS for w in atual[:-1])):
                 sobra.insert(0, atual.pop())
             grupos.append(atual)
             atual = sobra
         atual.append(w)
     if atual:
         colado = grupos and atual[0]["inicio"] - grupos[-1][-1]["fim"] <= PAUSA_QUEBRA
-        if len(atual) == 1 and colado and len(grupos[-1]) <= PALAVRAS_POR_LEGENDA:
+        # palavra órfã no fim junta com a anterior (até maximo + 1); no hook (maximo menor) sem passar do limite
+        limite = maximo if maximo >= PALAVRAS_POR_LEGENDA else maximo - 1
+        if len(atual) == 1 and colado and len(grupos[-1]) <= limite:
             grupos[-1] += atual
         else:
             grupos.append(atual)
@@ -444,15 +474,18 @@ def e_fala(s: dict) -> bool:
 
 
 def legendas_ass(tempos_parte: dict, cartela: tuple[float, float, str, str] | None,
-                 cores: dict[str, str] | None = None, nomes: dict[str, str] | None = None) -> str:
+                 cores: dict[str, str] | None = None, nomes: dict[str, str] | None = None,
+                 pergunta: str | None = None) -> str:
     """Legendas por grupo de palavras; cada segmento (frase do roteiro) começa uma legenda nova.
 
     Com `cores` (narração com falas): a fala fica branca como a narração e, enquanto ela dura, uma etiqueta
     pequena com o nome do personagem (caixa na cor dele) aparece logo acima da legenda.
+    Gancho (bíblia, regras de hook): o 1º segmento usa legendas de até PALAVRAS_LEGENDA_HOOK palavras e
+    `pergunta` (pergunta_tela do roteiro) fica no alto da tela nos primeiros DUR_PERGUNTA_TELA s.
     """
     grupos, etiquetas = [], []
-    for s in tempos_parte["segmentos"]:
-        grupos += agrupar(s["palavras"])
+    for k, s in enumerate(tempos_parte["segmentos"]):
+        grupos += agrupar(s["palavras"], PALAVRAS_LEGENDA_HOOK if k == 0 else PALAVRAS_POR_LEGENDA)
         cor = cores.get(s.get("falante", "protagonista"), cores.get("figurante")) if cores and e_fala(s) else None
         if cor and s["palavras"]:
             nome = (nomes or {}).get(s.get("falante"), s.get("falante", "")).upper()
@@ -473,6 +506,10 @@ def legendas_ass(tempos_parte: dict, cartela: tuple[float, float, str, str] | No
         fim = min(fim, cartela[0]) if cartela else fim
         linhas.append(f"Dialogue: 1,{tempo_ass(ini)},{tempo_ass(fim)},Nome,,0,0,0,,"
                       f"{{\\pos({LARGURA // 2},{TOPO_LEGENDA - 28})\\3c{cor_ass(cor)}}}{nome}")
+    if pergunta:
+        fim = min(DUR_PERGUNTA_TELA, cartela[0]) if cartela else DUR_PERGUNTA_TELA
+        linhas.append(f"Dialogue: 2,{tempo_ass(0)},{tempo_ass(fim)},Pergunta,,0,0,0,,"
+                      f"{{\\fad(0,200)}}{pergunta.strip().upper()}")
     if cartela:
         ini, fim, titulo, sub = cartela
         # \fad + \t: entra com um "pop" (escala 140% -> 100%) em 0,25s
@@ -572,7 +609,8 @@ def montar_parte(ffmpeg: str, pasta: Path, roteiro_parte: dict, tempos_parte: di
         sub_cta = CARTELA_CTA.get(cta or "A", CARTELA_CTA["A"]).format(proxima=n + 1)
         titulo, sub = ("CONTINUA...", sub_cta) if n < total_partes else ("FIM", "COMENTA O QUE VOCÊ FARIA")
         ass = destino / f"parte_{n}.ass"
-        ass.write_text(legendas_ass(tempos_parte, (inicio_cartela, duracao, titulo, sub), cores, nomes),
+        ass.write_text(legendas_ass(tempos_parte, (inicio_cartela, duracao, titulo, sub), cores, nomes,
+                                    roteiro_parte.get("pergunta_tela")),
                        encoding="utf-8")
         shutil.copy(ass, tmp / "legendas.ass")   # caminho relativo: o filtro subtitles não lida bem com "C:\"
 
@@ -630,6 +668,11 @@ def montar_parte(ffmpeg: str, pasta: Path, roteiro_parte: dict, tempos_parte: di
         else:
             avisos.append(f"Parte {n}: sem trilha (rode src/gerar_trilhas.py)")
         eventos = efeitos(planos) + [("impacto", inicio_cartela)]
+        # gancho: som em 0 s, antes ou junto da primeira palavra (bíblia, regras de hook)
+        if SFX_HOOK and (SFX / f"{SFX_HOOK}.wav").exists():
+            eventos.append((SFX_HOOK, 0.0))
+        elif SFX_HOOK:
+            avisos.append(f"Parte {n}: sfx_hook '{SFX_HOOK}' não existe em assets/sfx/; gancho sem efeito")
         # whoosh na troca de clima da trilha (se já não houver efeito perto)
         for _, ini, _ in climas(planos)[1:]:
             if all(abs(t - (ini - 0.4)) > 0.8 for _, t in eventos):
