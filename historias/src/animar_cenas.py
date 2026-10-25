@@ -6,18 +6,21 @@ continua o da referência. O prompt é a descrição da cena (prompt_imagem do r
 do bloco (seção "Movimento por bloco" da bíblia). A voz é a nossa: a montagem descarta qualquer som do clipe e
 usa o clipe quando ele existe (Ken Burns quando não).
 
-Dois provedores, escolhidos pelo nome do modelo (--modelo ou VIDEO_MODEL no .env):
-    gemini-omni-1.1-flash   Gemini API (chave de imagem); clipe sempre ~10 s; ~US$ 1,02 por clipe 720p
-    wan2.6-i2v-flash        Alibaba Model Studio (DASHSCOPE_API_KEY); clipe mudo do tamanho da cena na tela
-                            (2-15 s); US$ 0,025/s em 720p
-    wan2.2-i2v-flash        idem, clipe fixo de 5 s; US$ 0,036/s em 720p
+Modelo escolhido por --modelo ou VIDEO_MODEL no .env (padrão: vidu/viduq2-pro-fast_img2video):
+    vidu/viduq2-pro-fast_img2video   Alibaba Model Studio, Singapura (DASHSCOPE_API_KEY); clipe do tamanho da cena
+                                     na tela (1-10 s), 720p, sem marca d'água; US$ 0,016/s. A imagem vai por upload
+                                     temporário do Model Studio (oss://, apagado em 48 h)
+    wan2.6-i2v-flash                 Model Studio; clipe mudo de 2-15 s; US$ 0,025/s em 720p (não liberado em
+                                     Singapura na conta do dono, 2026-10-24)
+    wan2.2-i2v-flash                 Model Studio; clipe fixo de 5 s; US$ 0,036/s em 720p
+    gemini-omni-1.1-flash            Gemini API (chave de imagem); clipe sempre ~10 s; ~US$ 1,02 por clipe 720p
 
 Uso:
     python src/animar_cenas.py --dry-run                       # plano e custo (modo híbrido) da história mais recente
     python src/animar_cenas.py --pasta output/<data>-<slug>    # hook + virada + cena final de cada parte
     python src/animar_cenas.py --modo tudo --dry-run           # todas as cenas com personagem
     python src/animar_cenas.py --cenas 1:0 2:4 --sim           # só estas (PARTE:CENA; cena 0 = hook)
-    python src/animar_cenas.py --modelo wan2.6-i2v-flash --saida clipes_wan   # outro provedor, outra pasta
+    python src/animar_cenas.py --modelo gemini-omni-1.1-flash --saida clipes_omni   # outro modelo, outra pasta
 
 Saída (dentro da pasta da história; --saida troca "clipes"):
     clipes/parte_N/cena_XX.mp4   -> clipe 9:16 720p
@@ -45,18 +48,21 @@ from gerar_roteiro import (
     ultima_historia,
 )
 
-MODELO_PADRAO = "gemini-omni-1.1-flash"   # Veo 3.1 preview saiu da Gemini API em 2026-10-22; o Omni é o substituto
+MODELO_PADRAO = "vidu/viduq2-pro-fast_img2video"   # Model Studio, Singapura (escolha do dono, 2026-10-24)
 # Omni: US$ por milhão de tokens (página de preços, 2026-10-24). Um clipe 720p de 10 s deu 57.920 tokens de vídeo.
 PRECO_TOKENS = {"gemini-omni-1.1-flash": {"entrada": 1.50, "texto": 9.00, "video": 17.50}}
 TOKENS_VIDEO_POR_CLIPE = 58_000
 TIMEOUT_CLIPE_MS = 600_000   # o clipe vem na resposta; levou ~40 s no teste
-# Wan: US$ por segundo de vídeo mudo 720P em Singapura (página de preços do Model Studio, 2026-10-24).
-# A conta nova tem 50 s grátis por 90 dias.
-PRECO_SEGUNDO_WAN = {"wan2.6-i2v-flash": 0.025, "wan2.2-i2v-flash": 0.036}
-DURACAO_WAN = {"wan2.6-i2v-flash": (2, 15), "wan2.2-i2v-flash": (5, 5)}   # (mínimo, máximo) em segundos
-LIMITE_PROMPT_WAN = {"wan2.6-i2v-flash": 1500, "wan2.2-i2v-flash": 800}
-URL_WAN_PADRAO = "https://dashscope-intl.aliyuncs.com"   # com DASHSCOPE_WORKSPACE usa o endereço do workspace
-CONSULTA_WAN_S, ESPERA_MAX_WAN_S = 15, 900
+# Model Studio (Alibaba), Singapura: US$ por segundo em 720P (página de preços, 2026-10-24); a marca d'água não
+# muda o preço (só duração e resolução). duracao = (mínimo, máximo) em segundos; prompt = limite de caracteres;
+# imagem = como a imagem vai no pedido (Wan aceita data URI em img_url; Vidu só URL, então upload temporário oss://).
+MODELOS_ALIBABA = {
+    "vidu/viduq2-pro-fast_img2video": {"preco": 0.016, "duracao": (1, 10), "prompt": 5000, "imagem": "oss"},
+    "wan2.6-i2v-flash": {"preco": 0.025, "duracao": (2, 15), "prompt": 1500, "imagem": "base64"},
+    "wan2.2-i2v-flash": {"preco": 0.036, "duracao": (5, 5), "prompt": 800, "imagem": "base64"},
+}
+URL_ALIBABA_PADRAO = "https://dashscope-intl.aliyuncs.com"   # com DASHSCOPE_WORKSPACE usa o endereço do workspace
+CONSULTA_ALIBABA_S, ESPERA_MAX_ALIBABA_S = 15, 900
 MIME = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
 INSTRUCOES = ("Keep every character's design, colors, clothes and the setting exactly as in the image; "
               "same framing, no camera cuts, no new characters, no text or logos. "
@@ -72,20 +78,20 @@ class ErroVideo(Exception):
 
 
 def provedor(modelo: str) -> str:
-    return "wan" if modelo.startswith("wan") else "omni"
+    return "alibaba" if modelo in MODELOS_ALIBABA or modelo.startswith(("wan", "vidu/")) else "omni"
 
 
 def duracao_pedida(modelo: str, segundos_na_tela: float) -> int:
-    """Wan: o clipe cobre o tempo da cena na tela (arredondado para cima), dentro do que o modelo aceita."""
+    """Model Studio: o clipe cobre o tempo da cena na tela (arredondado para cima), dentro do que o modelo aceita."""
     if provedor(modelo) == "omni":
         return 10
-    minimo, maximo = DURACAO_WAN.get(modelo, (5, 5))
+    minimo, maximo = MODELOS_ALIBABA.get(modelo, {}).get("duracao", (5, 5))
     return min(max(math.ceil(segundos_na_tela), minimo), maximo)
 
 
 def custo_estimado(modelo: str, duracoes: list[int]) -> float | None:
-    if provedor(modelo) == "wan":
-        preco = PRECO_SEGUNDO_WAN.get(modelo)
+    if provedor(modelo) == "alibaba":
+        preco = MODELOS_ALIBABA.get(modelo, {}).get("preco")
         return sum(duracoes) * preco if preco else None
     preco = PRECO_TOKENS.get(modelo)
     return len(duracoes) * TOKENS_VIDEO_POR_CLIPE * preco["video"] / 1e6 if preco else None
@@ -127,7 +133,7 @@ def segundos_na_tela(tempos_parte: dict | None, cena: int) -> float:
 def montar_prompt(prompt_imagem: str, direcao: str, regra_tema: str = "", limite: int | None = None) -> str:
     fixo = f"Motion: {direcao} {INSTRUCOES} {regra_tema}".strip()
     cena = f"Animate this exact 3D animated film still. Scene: {prompt_imagem}."
-    if limite and len(cena) + 1 + len(fixo) > limite:   # Wan limita o prompt: corta a descrição, nunca a direção
+    if limite and len(cena) + 1 + len(fixo) > limite:   # limite do modelo: corta a descrição, nunca a direção
         cena = cena[:max(limite - len(fixo) - 5, 0)].rstrip() + "..."
     return f"{cena} {fixo}"
 
@@ -156,16 +162,17 @@ def gerar_omni(cliente, modelo: str, imagem: Path, prompt: str) -> tuple[bytes, 
     return base64.b64decode(video.data), custo_omni(modelo, getattr(r, "usage", None)), {}
 
 
-def url_wan() -> str:
+def url_alibaba() -> str:
     if os.environ.get("DASHSCOPE_BASE_URL"):
-        return os.environ["DASHSCOPE_BASE_URL"].rstrip("/")
+        # o console mostra o endereço com /api/v1 no fim; os caminhos daqui já começam com /api/v1
+        return os.environ["DASHSCOPE_BASE_URL"].rstrip("/").removesuffix("/api/v1")
     workspace = os.environ.get("DASHSCOPE_WORKSPACE")
-    return f"https://{workspace}.ap-southeast-1.maas.aliyuncs.com" if workspace else URL_WAN_PADRAO
+    return f"https://{workspace}.ap-southeast-1.maas.aliyuncs.com" if workspace else URL_ALIBABA_PADRAO
 
 
-def chamar_wan(cliente, metodo: str, caminho: str, **kw) -> dict:
+def chamar_alibaba(cliente, metodo: str, caminho: str, **kw) -> dict:
     for tentativa in range(1, TENTATIVAS_API + 1):
-        r = cliente.request(metodo, f"{url_wan()}{caminho}", **kw)
+        r = cliente.request(metodo, f"{url_alibaba()}{caminho}", **kw)
         corpo = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
         if r.status_code < 400:
             return corpo
@@ -173,42 +180,71 @@ def chamar_wan(cliente, metodo: str, caminho: str, **kw) -> dict:
         if not erro_transitorio(erro) or tentativa == TENTATIVAS_API:
             raise erro
         espera = 30 * tentativa
-        print(f"    Wan respondeu {r.status_code}; nova tentativa em {espera}s...", flush=True)
+        print(f"    Model Studio respondeu {r.status_code}; nova tentativa em {espera}s...", flush=True)
         time.sleep(espera)
 
 
-def gerar_wan(cliente, modelo: str, imagem: Path, prompt: str, negativo: str,
-              duracao: int) -> tuple[bytes, float | None, dict]:
+def enviar_temporario(cliente, modelo: str, imagem: Path) -> str:
+    """Upload temporário do Model Studio (para modelos que só aceitam URL): devolve oss://..., apagado em 48 h.
+
+    A credencial é por modelo: o arquivo só vale na chamada do mesmo modelo.
+    """
+    import httpx
+
+    politica = chamar_alibaba(cliente, "GET", "/api/v1/uploads", params={"action": "getPolicy", "model": modelo})["data"]
+    chave = f"{politica['upload_dir']}/{imagem.name}"
+    r = httpx.post(politica["upload_host"], timeout=120, data={   # campos na ordem da documentação; o arquivo por último
+        "OSSAccessKeyId": politica["oss_access_key_id"], "policy": politica["policy"],
+        "Signature": politica["signature"], "key": chave, "x-oss-object-acl": politica["x_oss_object_acl"],
+        "x-oss-forbid-overwrite": politica["x_oss_forbid_overwrite"], "success_action_status": "200",
+    }, files={"file": (imagem.name, imagem.read_bytes(), MIME.get(imagem.suffix.lower(), "image/png"))})
+    if r.status_code != 200:
+        raise ErroVideo(r.status_code, f"upload temporário recusado: {r.text[:300]}")
+    return f"oss://{chave}"
+
+
+def gerar_alibaba(cliente, modelo: str, imagem: Path, prompt: str, negativo: str,
+                  duracao: int) -> tuple[bytes, float | None, dict]:
     """Tarefa assíncrona do Model Studio: cria, consulta a cada 15 s e baixa o MP4 (o link vale 24 h)."""
-    mime = MIME.get(imagem.suffix.lower(), "image/png")
-    parametros = {"resolution": "720P", "prompt_extend": False, "watermark": False}
-    if DURACAO_WAN.get(modelo, (5, 5))[1] > 5:   # wan2.2 é fixo em 5 s e não aceita duration/audio
-        parametros.update(duration=duracao, audio=False)
-    tarefa = chamar_wan(cliente, "POST", "/api/v1/services/aigc/video-generation/video-synthesis",
-                        headers={"X-DashScope-Async": "enable"},
-                        json={"model": modelo, "parameters": parametros,
-                              "input": {"prompt": prompt, "negative_prompt": negativo[:500],
-                                        "img_url": f"data:{mime};base64,{base64.b64encode(imagem.read_bytes()).decode()}"}})
+    spec = MODELOS_ALIBABA.get(modelo, {"duracao": (5, 5), "imagem": "base64"})
+    parametros = {"resolution": "720P", "watermark": False}
+    cabecalhos = {"X-DashScope-Async": "enable"}
+    if spec["imagem"] == "oss":   # Vidu: imagem em media[], só por URL; sem prompt negativo documentado
+        entrada = {"prompt": prompt, "media": [{"type": "image", "url": enviar_temporario(cliente, modelo, imagem)}]}
+        cabecalhos["X-DashScope-OssResourceResolve"] = "enable"   # sem isto o oss:// é recusado
+        parametros["duration"] = duracao
+    else:                         # Wan: data URI em img_url, prompt negativo, sem reescrever o prompt
+        mime = MIME.get(imagem.suffix.lower(), "image/png")
+        entrada = {"prompt": prompt, "negative_prompt": negativo[:500],
+                   "img_url": f"data:{mime};base64,{base64.b64encode(imagem.read_bytes()).decode()}"}
+        parametros["prompt_extend"] = False
+        if spec["duracao"][1] > 5:   # wan2.2 é fixo em 5 s e não aceita duration/audio
+            parametros.update(duration=duracao, audio=False)
+    tarefa = chamar_alibaba(cliente, "POST", "/api/v1/services/aigc/video-generation/video-synthesis",
+                            headers=cabecalhos, json={"model": modelo, "input": entrada, "parameters": parametros})
     task_id = tarefa["output"]["task_id"]
     inicio = time.time()
     while True:
-        time.sleep(CONSULTA_WAN_S)
-        estado = chamar_wan(cliente, "GET", f"/api/v1/tasks/{task_id}")
+        time.sleep(CONSULTA_ALIBABA_S)
+        estado = chamar_alibaba(cliente, "GET", f"/api/v1/tasks/{task_id}")
         situacao = estado["output"]["task_status"]
         if situacao == "SUCCEEDED":
             break
         if situacao in ("FAILED", "CANCELED", "UNKNOWN"):
-            raise ErroVideo(200, f"tarefa {task_id} {situacao}: {estado['output'].get('message', '')}")
-        if time.time() - inicio > ESPERA_MAX_WAN_S:
-            raise ErroVideo(200, f"tarefa {task_id} ainda {situacao} depois de {ESPERA_MAX_WAN_S // 60} min")
+            saida = estado["output"]
+            raise ErroVideo(200, f"tarefa {task_id} {situacao}: {saida.get('code', '')} {saida.get('message', '')}")
+        if time.time() - inicio > ESPERA_MAX_ALIBABA_S:
+            raise ErroVideo(200, f"tarefa {task_id} ainda {situacao} depois de {ESPERA_MAX_ALIBABA_S // 60} min")
     import httpx
 
     # link pré-assinado do OSS: baixa sem a chave da DashScope (não vaza a chave nem mistura duas autenticações)
     video = httpx.get(estado["output"]["video_url"], timeout=120, follow_redirects=True)
     video.raise_for_status()
-    segundos = (estado.get("usage") or {}).get("duration") or duracao
-    preco = PRECO_SEGUNDO_WAN.get(modelo)
-    return video.content, segundos * preco if preco else None, {"task_id": task_id, "duracao_s": segundos}
+    uso = estado.get("usage") or {}
+    segundos = uso.get("duration") or duracao
+    preco = spec.get("preco")
+    return video.content, segundos * preco if preco else None, {"task_id": task_id, "duracao_s": segundos,
+                                                                 "tamanho": uso.get("size")}
 
 
 def main() -> int:
@@ -243,7 +279,7 @@ def main() -> int:
     negativo = direcoes.get("negativo", "")
     if roteiro.get("tema") == "frutas":
         negativo = f"{negativo}, {direcoes.get('negativo_frutas', '')}".strip(", ")
-    limite_prompt = LIMITE_PROMPT_WAN.get(modelo) if provedor(modelo) == "wan" else None
+    limite_prompt = MODELOS_ALIBABA.get(modelo, {}).get("prompt")
     escolhidas = {tuple(int(x) for x in c.split(":")) for c in args.cenas} if args.cenas else None
     plano, avisos = [], []
     for p in roteiro["partes"]:
@@ -284,7 +320,7 @@ def main() -> int:
         print("Nada a gerar.")
         return 0
 
-    if provedor(modelo) == "wan":
+    if provedor(modelo) == "alibaba":
         chave = os.environ.get("DASHSCOPE_API_KEY")
         if not chave:
             print("Falta DASHSCOPE_API_KEY no .env (Alibaba Model Studio, região Singapura; veja o README).",
@@ -305,11 +341,11 @@ def main() -> int:
             print("Cancelado.")
             return 0
 
-    if provedor(modelo) == "wan":
+    if provedor(modelo) == "alibaba":
         import httpx
 
         cliente = httpx.Client(headers={"Authorization": f"Bearer {chave}"}, timeout=120, follow_redirects=True)
-        gerar = lambda item: gerar_wan(cliente, modelo, item["imagem"], item["prompt"], negativo, item["duracao"])
+        gerar = lambda item: gerar_alibaba(cliente, modelo, item["imagem"], item["prompt"], negativo, item["duracao"])
     else:
         from google import genai
 

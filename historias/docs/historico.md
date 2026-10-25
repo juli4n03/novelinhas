@@ -3,6 +3,18 @@
 O que mudou, por quê e quanto custou. Mais novo primeiro. Datas em horário de Brasília.
 Decisões vigentes e armadilhas ficam no `CLAUDE.md`; comandos no `README.md`.
 
+## 2026-10-24 (noite) — Model Studio: Wan e Vidu
+
+| PR | O que fez | Por quê |
+| --- | --- | --- |
+| #8 | Wan i2v-flash como provedor (`--modelo`, `--saida`; `montar_video.py --clipes/--saida`) | Alternativa \~4× mais barata que o Omni, pedida pelo dono |
+| #9 | Endereço do Model Studio aceita o `/api/v1` do console; **Vidu `viduq2-pro-fast` vira o modelo padrão** (configurável por `VIDEO_MODEL`), com upload temporário `oss://` para a imagem | No teste real: 404 pelo `/api/v1` duplicado e `403 AccessDenied.Unpurchased` no Wan, que não está disponível em Singapura na conta do dono |
+
+- Conta Alibaba Cloud criada pelo dono (Model Studio, Singapura, API key `sk-…` no `.env`).
+- Vidu: US$ 0,016/s em 720p; duração 1–10 s; proporção segue a imagem; sem marca d'água (`watermark: false`; não
+  muda o preço). Fazenda: híbrido 58 s ≈ US$ 0,93, tudo 180 s ≈ US$ 2,88 (Omni: US$ 8,12 / \~24).
+- Ainda sem clipe real do Model Studio: só testes contra servidor simulado.
+
 ## 2026-10-24 — Mac, 3D, cota do TTS e cenas animadas
 
 ### Código (PRs mesclados na `main`)
