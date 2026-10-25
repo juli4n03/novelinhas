@@ -38,7 +38,9 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from gerar_roteiro import BIBLE, RAIZ, TENTATIVAS_API, erro_transitorio, ler_cores_falas, ler_itens, ultima_historia
+from gerar_roteiro import (
+    BIBLE, CARTELA_CTA, FECHAMENTO, RAIZ, TENTATIVAS_API, erro_transitorio, ler_cores_falas, ler_itens, ultima_historia,
+)
 
 LARGURA, ALTURA, FPS = 1080, 1920, 30
 # TikTok só monetiza vídeo com 1 minuto ou mais: parte curta segura a última imagem (áudio com silêncio).
@@ -428,7 +430,8 @@ def garantir_sfx(ffmpeg: str) -> None:
 
 def montar_parte(ffmpeg: str, pasta: Path, roteiro_parte: dict, tempos_parte: dict, total_partes: int,
                  rostos: dict, trilhas: dict[str, Path], destino: Path, pasta_clipes: str = "clipes",
-                 cores: dict[str, str] | None = None, nomes: dict[str, str] | None = None) -> list[str]:
+                 cores: dict[str, str] | None = None, nomes: dict[str, str] | None = None,
+                 cta: str | None = None) -> list[str]:
     n = roteiro_parte["numero"]
     avisos = []
     lista = tomadas(roteiro_parte, tempos_parte)
@@ -480,7 +483,8 @@ def montar_parte(ffmpeg: str, pasta: Path, roteiro_parte: dict, tempos_parte: di
                 grupos.append({"inicio": round(p["inicio"] * FPS) / FPS, "clipes": []})
             grupos[-1]["clipes"].append(k)
 
-        titulo, sub = ("CONTINUA...", f"PARTE {n + 1} NO PERFIL") if n < total_partes else ("FIM", "COMENTA O QUE VOCÊ FARIA")
+        sub_cta = CARTELA_CTA.get(cta or "A", CARTELA_CTA["A"]).format(proxima=n + 1)
+        titulo, sub = ("CONTINUA...", sub_cta) if n < total_partes else ("FIM", "COMENTA O QUE VOCÊ FARIA")
         ass = destino / f"parte_{n}.ass"
         ass.write_text(legendas_ass(tempos_parte, (inicio_cartela, duracao, titulo, sub), cores, nomes),
                        encoding="utf-8")
@@ -620,16 +624,18 @@ def main() -> int:
             continue
         try:
             avisos += montar_parte(ffmpeg, pasta, p, tempos[p["numero"]], len(roteiro["partes"]),
-                                   rostos, trilhas, destino, args.clipes, cores, nomes)
+                                   rostos, trilhas, destino, args.clipes, cores, nomes, roteiro.get("cta"))
         except RuntimeError as e:
             print(str(e), file=sys.stderr)
             return 1
-        # Texto do post pronto para copiar: legenda + hashtags do roteiro. No diálogo a pergunta de
-        # engajamento não é falada, então vai na legenda do post.
+        # Texto do post pronto para copiar: legenda + pergunta + hashtags. A pergunta não é falada (final
+        # enxuto); ela também vai no comentário fixado, com o convite da última parte.
         hashtags = " ".join(f"#{h.lstrip('#')}" for h in p["hashtags"])
-        pergunta = f"\n\n{p['pergunta_engajamento']}" if roteiro.get("formato") == "dialogo" else ""
+        pergunta = p.get("pergunta_engajamento", "").strip()
         (destino / f"post_parte_{p['numero']}.txt").write_text(
-            f"{p['legenda_post']}{pergunta}\n\n{hashtags}\n", encoding="utf-8")
+            f"{p['legenda_post']}\n\n{pergunta}\n\n{hashtags}\n", encoding="utf-8")
+        fixado = pergunta if p["numero"] < len(roteiro["partes"]) else f"{pergunta} {FECHAMENTO}".strip()
+        (destino / f"comentario_fixado_parte_{p['numero']}.txt").write_text(fixado + "\n", encoding="utf-8")
     for a in avisos:
         print(f"  AVISO: {a}")
     return 0

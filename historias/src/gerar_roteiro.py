@@ -35,10 +35,12 @@ ARQUETIPOS = {
     "segredo": "O Segredo",
 }
 
+# Final enxuto (bíblia, "CTA"): voz curta depois do cliffhanger; a pergunta vai no post e no comentário fixado.
 CTA = {
-    "A": "A Parte {proxima} já está no perfil.",
-    "B": "Comenta JUSTIÇA que eu posto a Parte {proxima}.",
+    "A": "Parte {proxima} no perfil.",
+    "B": "Comenta JUSTIÇA pra Parte {proxima}.",
 }
+CARTELA_CTA = {"A": "PARTE {proxima} NO PERFIL", "B": "COMENTA JUSTIÇA"}
 FECHAMENTO = "Se você passou por algo parecido, comenta aqui."
 
 TOTAL_PARTES = 3
@@ -52,8 +54,8 @@ MIN_SEGUNDOS, MAX_SEGUNDOS = 60, 90
 PALAVRAS_POR_SEGUNDO = 2.6
 MAX_PALAVRAS_HOOK = 9     # bíblia: hook com até 9 palavras (~3s)
 MAX_SEGUNDOS_HOOK = 3.8   # tolerância na voz real: hooks de 9 palavras mediram 3,5-3,6s (com o silêncio do fim do trecho)
-# O código acrescenta CTA + pergunta (~12 palavras); o modelo escreve o resto.
-RESERVA_CTA = 12
+# O código acrescenta só o CTA curto depois do cliffhanger; o modelo escreve o resto.
+RESERVA_CTA = 4   # final enxuto: só "Parte 2 no perfil." depois do cliffhanger
 # O modelo escreve sistematicamente abaixo do pedido (165-186 palavras pedindo 158-213) e < 60s
 # não monetiza: o mínimo pedido tem folga de ~20 palavras acima do mínimo validado.
 ALVO_MIN = MIN_PALAVRAS - RESERVA_CTA + 22
@@ -151,6 +153,42 @@ def ler_vozes(bible: str) -> dict[str, tuple[str, str, str]]:
 def ler_cores_falas(bible: str) -> dict[str, str]:
     """papel -> cor #RRGGBB da legenda das falas, da seção 'Cores das falas' da bíblia."""
     return {p: c for p, c in ler_itens(bible, "Cores das falas").items() if re.fullmatch(r"#[0-9A-Fa-f]{6}", c)}
+
+
+def ler_familias(bible: str, tema: str = "realista") -> dict[str, str]:
+    """papel -> família, do cabeçalho das fichas do tema ("(família pimenta; ...)"). Vazio se o tema não tem."""
+    return dict(re.findall(r"^- `(\w+)` — [^(\n]*\(família (\w+)", secao_bible(bible, secao_fichas(tema)), re.M))
+
+
+RELACAO = re.compile(r"\b([A-ZÀ-Ú][\w-]*(?: [A-ZÀ-Ú][\w-]*)?) (?:é|era) (?:a |o )?(mãe|pai|filho|filha|irmão|irmã)"
+                     r" d[aoe]s? ([A-ZÀ-Ú][\w-]*(?: [A-ZÀ-Ú][\w-]*)?)")
+
+
+def validar_familias(bible: str, tema: str, roteiro: dict | None = None) -> list[str]:
+    """Parentesco coerente com a família das fichas (seção "Parentescos"). Erros, não avisos: param a esteira.
+
+    1) Bíblia: cada parentesco fixo pelos papéis liga fichas da mesma família.
+    2) Roteiro: frases "X é mãe/pai/filho/irmão de Y" com personagens de famílias diferentes.
+    """
+    familias = ler_familias(bible, tema)
+    if not familias:
+        return []
+    erros = []
+    for papel, parentes in ler_itens(bible, "Parentescos (fixos pelos papéis)").items():
+        for parente in (p.strip() for p in parentes.split(",") if p.strip()):
+            if familias.get(papel) != familias.get(parente):
+                erros.append(f"bíblia: '{papel}' ({familias.get(papel)}) e '{parente}' ({familias.get(parente)}) são "
+                             f"parentes pelos papéis, mas de famílias diferentes")
+    if roteiro:
+        papel_do_nome = {p["nome"].lower(): p["papel"] for p in roteiro.get("personagens", [])}
+        textos = [s["texto"] for p in roteiro["partes"] for s in p.get("segmentos", [])]
+        for texto in textos:
+            for a, relacao, b in RELACAO.findall(texto):
+                pa, pb = papel_do_nome.get(a.lower()), papel_do_nome.get(b.lower())
+                if pa and pb and familias.get(pa, "nenhuma") != familias.get(pb, "nenhuma"):
+                    erros.append(f"roteiro: \"{a} é {relacao} de {b}\", mas {pa} é da família "
+                                 f"{familias.get(pa, 'nenhuma')} e {pb} da família {familias.get(pb, 'nenhuma')}")
+    return erros
 
 
 def ler_tipos_justica(bible: str) -> list[str]:
@@ -473,6 +511,10 @@ Regras de saída:
   o prompt diz "with illegible blurred text": sem isso o modelo de imagem escreve palavras reais.
   Quando o documento é o assunto da imagem, mostre-o dobrado ou virado (verso), com selo ou carimbo em foco,
   e nunca peça nome ou título escrito nele. Carros e caminhonetes: "generic, no badges, no emblems".
+- Close de objeto ("insert shot of the object"): o objeto sozinho, apoiado numa superfície, e o prompt diz
+  "no hands, no people": mão segurando o objeto sai humana, e o modelo de vídeo inventa a pessoa dona da mão.
+- Cena de multidão ou feira: diga que a multidão é de personagens do tema (no tema frutas, frutas e legumes
+  adultos), nunca "people" ou "crowd" sozinho.
 - "plano_da_virada" (não é narrado): em 2 a 4 frases, o segredo, a prova e como a justiça
   acontece. Escreva-o antes das partes e mantenha os MESMOS fatos nas 3 partes: a Parte 3
   resolve com o que foi plantado nas Partes 1 e 2, sem trocar a natureza do golpe ou do segredo.
@@ -484,8 +526,9 @@ Regras de saída:
 - "pergunta_engajamento": uma pergunta de opinião curta para os comentários.
 - "legenda_post": texto da descrição do post (1 a 2 linhas), sem hashtags.
 - "hashtags": 5 a 8 hashtags em pt-BR, sem o símbolo #.
-- NÃO inclua o CTA dentro da narração. Depois do cliffhanger o código acrescenta
-  "{exemplo_cta}" e a pergunta de engajamento; na última parte, "{FECHAMENTO}".
+- NÃO inclua o CTA dentro da narração. O cliffhanger é a ÚLTIMA fala da parte: depois dele o código só
+  acrescenta a voz curta "{exemplo_cta}" (na última parte, nada). A pergunta de engajamento não é falada:
+  vai na legenda do post e no comentário fixado.
 - {regra_nomes(tema)} Nada de marcas, famosos ou novelas reais.
 """
 
@@ -791,12 +834,11 @@ def montar_segmentos(parte: dict, cta: str, total_partes: int) -> list[dict]:
         segmentos += segmentos_da_cena(c, i)
     segmentos.append({"tipo": "cliffhanger", "texto": parte["cliffhanger"], "cena": ultima,
                       "falante": parte.get("falante_cliffhanger") or "protagonista"})
-    narradora = {"cena": ultima, "falante": "protagonista"}
+    # Final enxuto: o cliffhanger é a última fala; depois, só a voz curta do CTA (a pergunta e o fechamento vão
+    # para o post e o comentário fixado, em montar_video). A Parte 3 termina no desfecho.
     if parte["numero"] < total_partes:
-        segmentos.append({"tipo": "cta", "texto": CTA[cta].format(proxima=parte["numero"] + 1), **narradora})
-        segmentos.append({"tipo": "pergunta", "texto": parte["pergunta_engajamento"], **narradora})
-    else:
-        segmentos.append({"tipo": "fechamento", "texto": FECHAMENTO, **narradora})
+        segmentos.append({"tipo": "cta", "texto": CTA[cta].format(proxima=parte["numero"] + 1), "cena": ultima,
+                          "falante": "protagonista"})
     return segmentos
 
 
@@ -995,9 +1037,32 @@ def pasta_livre(base: Path) -> Path:
     return pasta
 
 
+def resegmentar(pasta: Path) -> int:
+    """Refaz partes[].segmentos e parte_N.txt de um roteiro existente (sem API, sem mudar a história).
+
+    Serve para aplicar uma regra nova de montagem dos segmentos (ex.: final enxuto) numa história já gerada; fica
+    registrado em `correcoes`. Voz, imagens e montagem precisam ser refeitas depois.
+    """
+    arq = pasta / "roteiro.json"
+    roteiro = json.loads(arq.read_text(encoding="utf-8"))
+    if roteiro.get("formato") == "dialogo":
+        print("formato diálogo: os segmentos já são as falas; nada a refazer.")
+        return 0
+    total, antes = len(roteiro["partes"]), sum(len(p["segmentos"]) for p in roteiro["partes"])
+    for p in roteiro["partes"]:
+        p["segmentos"] = montar_segmentos(p, roteiro.get("cta") or "A", total)
+        (pasta / f"parte_{p['numero']}.txt").write_text(montar_narracao(p), encoding="utf-8")
+    depois = sum(len(p["segmentos"]) for p in roteiro["partes"])
+    roteiro.setdefault("correcoes", []).append({"data": date.today().isoformat(), "resegmentado": True,
+                                                "motivo": f"regras atuais de segmentos ({antes} -> {depois} segmentos)"})
+    arq.write_text(json.dumps(roteiro, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"{pasta.name}: {antes} -> {depois} segmentos; refaça voz, imagens (se mudou) e montagem")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--arquetipo", choices=ARQUETIPOS, required=True)
+    ap.add_argument("--arquetipo", choices=ARQUETIPOS, required=False)
     ap.add_argument("--cta", choices=CTA, default="A")
     ap.add_argument("--formato", choices=FORMATOS, default="narracao", help="narracao (1ª pessoa) ou dialogo (só falas)")
     ap.add_argument("--tema", choices=TEMAS, default="realista", help="fichas visuais: realista ou frutas (3D)")
@@ -1005,7 +1070,13 @@ def main() -> int:
     ap.add_argument("--inspiracao", type=Path, default=None,
                     help="arquivo .md com a estrutura de um vídeo de referência (batidas, não fatos)")
     ap.add_argument("--dry-run", action="store_true", help="não chama a API; usa um roteiro de exemplo")
+    ap.add_argument("--resegmentar", type=Path, metavar="PASTA",
+                    help="não gera: refaz os segmentos de um roteiro existente pelas regras atuais (ex.: final enxuto)")
     args = ap.parse_args()
+    if args.resegmentar:
+        return resegmentar(args.resegmentar)
+    if not args.arquetipo:
+        ap.error("--arquetipo é obrigatório para gerar um roteiro")
 
     load_dotenv(RAIZ / ".env")
     inspiracao = args.inspiracao.read_text(encoding="utf-8") if args.inspiracao else ""

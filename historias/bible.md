@@ -26,7 +26,7 @@ O canal é **animação 3D estilizada** (cara de filme de animação: personagen
 - `referencia` — Sufixo das imagens de referência dos personagens (tema realista, elenco humano):
   "character reference portrait, waist-up, facing the camera, neutral pose, plain light gray background, soft even studio light, 3D animated film style, stylized expressive character in the style of a modern animated feature film, detailed textures, no text, no logos"
 - `cena_frutas` — Sufixo de toda imagem de cena (tema frutas):
-  "vertical 9:16, still from a high-quality 3D animated feature film, warm cinematic lighting, no text, no logos, no signs or banners"
+  "vertical 9:16, still from a high-quality 3D animated feature film, warm cinematic lighting, every character and background figure is an anthropomorphic fruit or vegetable, no human beings, no human hands, no human faces, no children, no text, no logos, no signs or banners"
 - `referencia_frutas` — Sufixo das imagens de referência dos personagens (tema frutas):
   "character reference sheet portrait, waist-up, facing the camera, plain light gray background, soft even studio light, high-quality 3D animated feature film render, no text, no logos"
 
@@ -65,22 +65,41 @@ A fruta combina com a personalidade do papel. No tema frutas o personagem é cha
 ("Dona Pimenta", "Chuchu", "Seu Milho") e a regra de não repetir nomes não vale: o elenco é fixo, como numa série.
 Mesmas regras de uso das fichas realistas (copiar a ficha exata, no máximo 2 por imagem).
 
-- `protagonista` — Chuchu (a humilde subestimada; vestido azul-claro):
-  "3D animated movie character, anthropomorphic chayote squash head with a smooth pale-green face, big expressive brown eyes, soft eyebrows, tired but determined expression, adult woman body wearing a simple faded light-blue cotton dress"
-- `sogra` — Dona Pimenta (ardida; bordô e broche):
-  "3D animated movie character, anthropomorphic red chili pepper head with a curled green stem like a hair bun, arched eyebrows, pursed lips, elderly woman body wearing a burgundy cardigan with a gold brooch and reading glasses on a chain"
-- `marido` — Batata (molenga):
-  "3D animated movie character, anthropomorphic brown potato head with small sprouts on top, light stubble texture, hesitant worried eyes, stocky man body wearing a plaid button-up work shirt"
-- `irmao` — Abacaxi (espinhoso, ganancioso):
-  "3D animated movie character, anthropomorphic pineapple head with spiky leaves slicked back like hair, thin mustache, smug expression, man body wearing a tight navy polo shirt and a thick gold chain"
-- `cunhada` — Berinjela (vaidosa, debochada):
-  "3D animated movie character, anthropomorphic glossy purple eggplant head with heavy makeup and long eyelashes, large gold hoop earrings, mocking smile, woman body wearing a leopard-print top"
-- `outra` — Morango (a golpista):
-  "3D animated movie character, anthropomorphic strawberry head with seed freckles and a leafy green top like hair, red lipstick, defiant look, young woman body wearing a fitted red dress"
-- `patriarca` — Seu Milho (o pai falecido; só em porta-retrato ou lembrança):
-  "3D animated movie character, anthropomorphic old corn cob head with pale husk leaves like white hair and a white mustache, gentle smile, straw hat, elderly man body wearing a simple button shirt, in an old framed photograph"
-- `aliada` — Dona Abóbora (a vizinha acolhedora):
-  "3D animated movie character, anthropomorphic round orange pumpkin head with a gray hair bun on top, kind eyes, elderly woman body wearing a plain white blouse under a floral apron"
+Elenco por família (2026-10-25): parente tem a mesma espécie, cor e formato, para o parentesco ficar óbvio em 1
+segundo. Ninguém tem cabelo humano: o topo da cabeça é sempre o da própria fruta/legume. O cabeçalho de cada ficha
+diz a família (`família x`), lida pelo código junto com a seção "Parentescos".
+
+- `protagonista` — Chuchu (família chuchu; a humilde subestimada, vestido azul-claro):
+  "3D animated movie character, anthropomorphic pale-green chayote squash head with its natural wrinkled top and one short curly green tendril on top instead of hair, no human hair, big expressive brown eyes, soft eyebrows, tired but determined expression, adult woman body wearing a simple faded light-blue cotton dress"
+- `sogra` — Dona Pimenta (família pimenta; malagueta ardida, 60+, bordô e broche):
+  "3D animated movie character, anthropomorphic glossy red chili pepper head with a curled green stem on top like a bun, no human hair, round reading glasses always on, arched eyebrows, pursed lips, elderly woman body wearing a burgundy cardigan with a gold brooch"
+- `marido` — Pimentão (família pimenta; o filho que não puxou o ardido da mãe, molenga):
+  "3D animated movie character, anthropomorphic glossy green bell pepper head with a short curled green stem on top, no human hair, same glossy pepper skin as his mother, hesitant worried eyes, stocky man body wearing a plaid button-up work shirt"
+- `cunhada` — Pimenta-Biquinho (família pimenta; vaidosa, debochada):
+  "3D animated movie character, anthropomorphic small round glossy red biquinho pepper head with a tiny pointed tip and a curled green stem on top, no human hair, same glossy pepper skin as her mother, heavy makeup, long eyelashes, large gold hoop earrings, mocking smile, woman body wearing a leopard-print top"
+- `irmao` — Chuchu-de-Espinho (família chuchu; o irmão ganancioso):
+  "3D animated movie character, anthropomorphic pale-green chayote squash head covered in small soft spines, same chayote skin as his sister, no human hair, thin mustache, smug expression, man body wearing a tight navy polo shirt and a thick gold chain"
+- `outra` — Morango (sem família no elenco; a golpista):
+  "3D animated movie character, anthropomorphic strawberry head with seed freckles and a leafy green top, no human hair, red lipstick, defiant look, young woman body wearing a fitted red dress"
+- `patriarca` — Seu Chuchu (família chuchu; o pai falecido, só em porta-retrato ou lembrança):
+  "3D animated movie character, anthropomorphic old wrinkled pale-green chayote squash head with a white mustache, same chayote skin as his children, no human hair, gentle smile, straw hat, elderly man body wearing a simple button shirt, in an old framed photograph"
+- `aliada` — Dona Abóbora (sem família no elenco; a vizinha acolhedora):
+  "3D animated movie character, anthropomorphic round orange pumpkin head with a short green stem on top, no human hair, kind eyes, elderly woman body wearing a plain white blouse under a floral apron"
+
+## Parentescos (fixos pelos papéis)
+
+Quem é parente de quem, pelos papéis. O código confere com a família de cada ficha e **para** a geração de imagens
+quando pai/mãe, filho ou irmão são de famílias diferentes (`--forcar` deixa passar). Formato: papel → papéis da
+mesma família.
+
+- `sogra` — mãe do marido e da cunhada:
+  "marido, cunhada"
+- `cunhada` — irmã do marido:
+  "marido"
+- `patriarca` — pai da protagonista e do irmão:
+  "protagonista, irmao"
+- `irmao` — irmão da protagonista:
+  "protagonista"
 
 ## Vozes (elenco fixo)
 
@@ -234,11 +253,16 @@ Palavras por parte: 170 a 230, contando CTA e pergunta final, que também são n
 
 ## CTA (fim de cada parte)
 
-Variante A (padrão): "A Parte 2 já está no perfil."
-Variante B (teste): "Comenta JUSTIÇA que eu posto a Parte 2."
-Sempre seguido de uma pergunta de opinião: "Você perdoaria?", "Quem está errado aqui?", "O que você faria no meu lugar?"
+Final enxuto (2026-10-25): **o cliffhanger é a última fala da parte**. Depois dele, só uma voz curta e a cartela;
+nada de pergunta falada (a tensão cai bem onde se decide assistir até o fim).
 
-Parte 3 fecha a história e termina com: "Se você passou por algo parecido, comenta aqui."
+Variante A (padrão): voz "Parte 2 no perfil." + cartela "CONTINUA... / PARTE 2 NO PERFIL".
+Variante B (teste): voz "Comenta JUSTIÇA pra Parte 2." + cartela "CONTINUA... / COMENTA JUSTIÇA".
+A pergunta de opinião ("Você perdoaria?", "Quem está errado aqui?", "O que você faria no meu lugar?") vai na
+legenda do post e no comentário fixado, não na voz.
+
+Parte 3 fecha a história no desfecho, sem voz depois; o convite "Se você passou por algo parecido, comenta aqui."
+vai no post e no comentário fixado.
 O desfecho da Parte 3 termina numa imagem concreta da vida nova da protagonista, nunca em provérbio ou moral ("a justiça tarda mas não falha", "a mentira tem perna curta").
 
 ## Identidade visual
