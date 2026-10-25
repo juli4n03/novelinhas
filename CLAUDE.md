@@ -23,7 +23,7 @@ Responda sempre em português do Brasil. O dono do projeto é analista de dados 
 | 1. Roteiro (Gemini, structured output) | `src/gerar_roteiro.py` | pronto; formatos narração e diálogo; temas realista e frutas |
 | 2. Imagens (uma por cena + hook) | `src/gerar_imagens.py` | pronto; referências do elenco humano em `assets/personagens/` (ainda fotorrealistas: migração 3D pendente), frutas em `assets/personagens/frutas/`; confere texto legível em cada imagem |
 | 3. Voz pt-BR | `src/gerar_voz.py` | pronto: narração com edge-tts e falas com Gemini TTS (silêncio do TTS cortado, pausas fixas, checagem de F0); diálogo com Gemini TTS por personagem, cache por fala e checagem de troca de voz |
-| 2b. Animar cenas (image-to-video, opcional, pago) | `src/animar_cenas.py` | pronto (2026-10-24); padrão **WaveSpeed** `vidu/q2-pro/image-to-video-fast` (US$ 0,04 + 0,01/s; clipes curtos, teto `ANIMAR_MAX_SEG`=5 s); `ANIMAR_PROVIDER` (wavespeed, dashscope, veo, omni) e `ANIMAR_MODEL`; modos híbrido/tudo (tudo sem contexto), `--boomerang`; fazenda animada por inteiro com WaveSpeed |
+| 2b. Animar cenas (image-to-video, opcional, pago) | `src/animar_cenas.py` | pronto (2026-10-24); padrão **WaveSpeed** `vidu/q2-pro/image-to-video-fast` (US$ 0,04 + 0,01/s; clipes curtos, teto `ANIMAR_MAX_SEG`=5 s); `ANIMAR_PROVIDER` (wavespeed, dashscope, veo, omni) e `ANIMAR_MODEL`; modos híbrido/tudo (tudo sem contexto), `--boomerang` |
 | 4. Montagem (FFmpeg) | `src/montar_video.py` | pronto (v3, 2026-10-25): planos de 1,5–4 s cortados na pausa entre palavras e na troca de falante, close no rosto, clipe tocado na hora da fala, trilha por clima com ducking, efeitos, -14 LUFS com limitador, etiqueta do falante, cartela final; preset na seção "Preset de edição" da bíblia |
 | 5. Orquestrador | `src/run.py` | pronto; ordem roteiro → voz → imagens → [animar, com `--animar`] → vídeo |
 | 6. Trilhas | `src/gerar_trilhas.py` | 3 trilhas Lyria em `assets/trilha/` (tristeza, tensão, redenção) |
@@ -83,13 +83,14 @@ Postagem nas plataformas é **manual** por decisão do dono (TikTok exige audito
 
 ## Próximos passos (em ordem)
 
-1. Vozes por personagem: dono aprova o elenco (`validacao/vozes_amostras/`), depois roteiro real com a estrutura de "A vergonha da sogra" (`gerar_roteiro.py --arquetipo sogra --tema frutas --inspiracao docs/inspiracoes/a-vergonha-da-sogra.md`), voz da Parte 1 para ouvir, e só então imagens e vídeo (pagos, com autorização). As histórias anteriores foram apagadas em 2026-10-25 (Mac e `historias/` do Drive); os vídeos prontos continuam em `validacao/`.
-2. Dono decide o padrão de produção da animação (híbrido \~US$ 0,61 ou tudo \~US$ 1,65 por história, WaveSpeed).
-2. Terminar a voz de `2026-10-24-o-golpe-da-falsa-gravidez` (cota do TTS zerada; as 34 imagens e as falas 1–6 estão prontas) e decidir se ela também ganha animação.
-3. Migrar o elenco humano para 3D: apagar `assets/personagens/*.jpg` (não a subpasta `frutas/`), rodar `--referencias` (~US$ 0,27, pede confirmação), revisar os 8 retratos (assinaturas de cor preservadas? rostos distintos? nada parecido com personagem de estúdio?), gerar 1 história nova e assistir no celular. Comandos na seção de imagens do `README.md`.
-4. Dono assiste às histórias em `validacao/` e decide o formato principal do canal. A fazenda animada (narração, frutas 3D, híbrido) foi aprovada em 2026-10-24.
-5. Postar a primeira história (CTA A, rótulo IA) e anotar views, retenção, % até o fim e comentários por parte, antes de escalar a produção.
-6. Cauda silenciosa (< 61 s): mostrar a pergunta de engajamento na tela em vez de imagem parada (conferir com a cartela final da montagem v2).
+A primeira história oficial é `2026-10-25-a-vergonha-de-dona-pimenta` (narração com falas, frutas 3D, modo tudo). Todas as anteriores foram apagadas em 2026-10-25 (Mac, `historias/` e `validacao/` do Drive).
+
+1. Dono assiste às duas versões da Dona Pimenta em `validacao/` (`-VOZES-tudo` e `-V2-diagnostico`), escolhe uma e troca o título (ecoa o da referência) antes de postar.
+2. Postar a Dona Pimenta (CTA A, rótulo IA; Partes 1 e 2 no mesmo dia, Parte 3 no dia seguinte; pergunta no comentário fixado) e anotar views, retenção, % até o fim e comentários por parte, antes de escalar a produção.
+3. Dono decide o padrão de produção da animação (híbrido \~US$ 0,73 ou tudo \~US$ 1,31–1,65 por história, WaveSpeed; a Dona Pimenta no modo tudo custou US$ 1,49).
+4. Próxima história já com o elenco frutas por família (referências refeitas em 2026-10-25) e conferir com `gerar_imagens.py --conferir`.
+5. Migrar o elenco humano para 3D: apagar `assets/personagens/*.jpg` (não a subpasta `frutas/`), rodar `--referencias` (~US$ 0,27, pede confirmação), revisar os 8 retratos (assinaturas de cor preservadas? rostos distintos? nada parecido com personagem de estúdio?), gerar 1 história nova e assistir no celular. Comandos na seção de imagens do `README.md`.
+6. Cauda silenciosa (< 61 s): mostrar a pergunta de engajamento na tela em vez de imagem parada.
 7. `--placeholder` em `gerar_imagens.py` (imagens sólidas) para testar a montagem sem gastar; `criado_em` ISO no `roteiro.json` e ordenar o histórico por ele (mtime quebra ao copiar do Drive).
 8. Sons de ambiente/foley por cena (pedido recorrente nas avaliações do Gemini).
 9. Animação: Alibaba volta a ser opção se o dono liberar a conta (403); Veo pela Vertex AI só com projeto GCP. Lip-sync (InfiniteTalk, também na WaveSpeed) só se o formato diálogo for o escolhido.
