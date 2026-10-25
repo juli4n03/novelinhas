@@ -19,7 +19,8 @@ página oficial antes de gastar. Contas "por história" são minhas, com \~225 s
 | Para quê | Opção | Preço encontrado | Por história | Observação |
 | --- | --- | --- | --- | --- |
 | Movimento | **`gemini-omni-1.1-flash`** (em uso) | \~US$ 0,10/s (720p) | híbrido \~US$ 8–9; tudo \~US$ 25 | mesma chave e faturamento; clipe sempre \~10 s |
-| Movimento | **`vidu/viduq2-pro-fast_img2video`** (Model Studio, Singapura; **padrão desde 2026-10-24**) | US$ 0,016/s (720p), 0,032/s (1080p) | híbrido \~US$ 0,93; tudo \~US$ 2,88 | clipe de 1–10 s; imagem por upload temporário `oss://`; sem marca d'água |
+| Movimento | **Vidu Q2 Pro Fast pela WaveSpeed** (**padrão desde 2026-10-24**) | US$ 0,04 por clipe + 0,01/s além do 1º (720p) | híbrido \~US$ 0,61; tudo US$ 1,65 (medido na fazenda) | clipes de 1–8 s; cadastro simples, crédito pré-pago |
+| Movimento | `vidu/viduq2-pro-fast_img2video` (Model Studio, Singapura; em espera: 403 na conta) | US$ 0,016/s (720p), 0,032/s (1080p) | híbrido \~US$ 0,93; tudo \~US$ 2,88 | clipe de 1–10 s; imagem por upload temporário `oss://`; sem marca d'água |
 | Movimento | Wan i2v-flash (Alibaba Model Studio) | US$ 0,015/s (480p) a 0,025/s (720p), mudo | \~US$ 3–6 com tudo animado | `wan2.6-i2v-flash` não liberado em Singapura na conta do dono (403) |
 | Movimento | Seedance 1.5 Pro | \~US$ 0,012/s (480p, mudo) | \~US$ 3 | via fal.ai/Runware |
 | Movimento | Kling 3.0 / Hailuo | \~US$ 0,05–0,11/s | \~US$ 11–25 | |

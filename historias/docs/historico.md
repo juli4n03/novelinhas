@@ -3,6 +3,22 @@
 O que mudou, por quê e quanto custou. Mais novo primeiro. Datas em horário de Brasília.
 Decisões vigentes e armadilhas ficam no `CLAUDE.md`; comandos no `README.md`.
 
+## 2026-10-24 (noite) — clipes curtos e WaveSpeed
+
+Mudança de rumo pedida pelo dono: o custo da animação tem de cair **gerando menos segundos**.
+
+- `animar_cenas.py`: fornecedor em `ANIMAR_PROVIDER` (wavespeed | dashscope | veo | omni), modelo em `ANIMAR_MODEL`,
+  teto `ANIMAR_MAX_SEG` (5 s): clipe = min(tempo na tela, teto), na menor duração aceita que cubra. `--modo tudo`
+  deixa as cenas de contexto só com imagem; `--boomerang` em escalada/contexto. Dry-run com tabela por modo.
+  `clipes.json` com duração pedida, real e custo.
+- `montar_video.py`: o Ken Burns do bloco corre por cima do clipe e do último quadro segurado (sem corte visível).
+- **Veo 3.1 Lite**: `models.get` responde, mas gerar dá 404 "no longer available". **Alibaba**: 403 em todo modelo
+  de vídeo (conta sem liberação). Os dois ficam no código, fora do padrão.
+- **WaveSpeed** (Vidu Q2 Pro Fast) virou o padrão: conta criada pelo dono, `WAVESPEED_API_KEY` no `.env`.
+- Fazenda animada no modo tudo: **21 clipes, US$ 1,65** (estimado US$ 1,65). A P1 cena 03 foi cortada em 2,5 s: depois
+  disso o modelo revelava o rosto de uma mulher humana a partir do ombro desfocado da borda da imagem (original
+  guardado). Versão em `video_wavespeed/`, ao lado de `video/` (parada) e `video_animado/` (Omni, US$ 10,19).
+
 ## 2026-10-24 (noite) — Model Studio: Wan e Vidu
 
 | PR | O que fez | Por quê |

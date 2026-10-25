@@ -5,7 +5,8 @@ O que entra em cada parte:
     - imagens com movimento (Ken Burns pelo bloco da cena) e troca de enquadramento a cada ~3s
       (plano aberto / close no rosto, rostos localizados pelo Gemini e guardados em imagens/rostos.json);
     - cenas animadas (clipes/parte_N/cena_XX.mp4, de src/animar_cenas.py) entram no lugar da imagem: o clipe
-      toca do ponto em que a cena começa, sem som próprio, e segura o último quadro se a cena for mais longa;
+      toca do ponto em que a cena começa, sem som próprio, e segura o último quadro (com o mesmo Ken Burns das
+      imagens) se a cena for mais longa;
     - dissolução curta quando a imagem muda, corte seco quando só o enquadramento muda;
     - narração (voz/parte_N.mp3) + trilha por clima (assets/trilha/, troca conforme o bloco, abaixa sob a voz)
       + efeitos (whoosh na mudança de bloco, impacto na virada e no final), tudo normalizado em -14 LUFS;
@@ -297,15 +298,16 @@ def zoom_expr(bloco: str, frames: int) -> tuple[str, str]:
 def filtro_plano(plano: dict, frames: int, dims: tuple[int, int], congelado: bool = False, video: bool = False) -> str:
     """Recorte (se close) + Ken Burns; congelado = cartela final, parado no último quadro e sem cor.
 
-    video = a entrada é o clipe da cena animada: zoom leve por cima (o movimento já está no clipe), exceto no
-    punch do cliffhanger; o último quadro fica clonado se a tomada passar do fim do clipe.
+    video = a entrada é o clipe da cena animada (curto): o mesmo Ken Burns do bloco das imagens corre por cima do
+    clipe inteiro e continua sobre o último quadro, clonado até o fim da tomada; sem corte visível na emenda.
+    Clipe mais longo que a tomada é cortado no fim (pelo número de quadros).
     """
     w, h = LARGURA * ESCALA_KB, ALTURA * ESCALA_KB
     if video:
         primeiro = "trim=end_frame=1,setpts=PTS-STARTPTS," if congelado else ""
         base = (f"{primeiro}fps={FPS},tpad=stop_mode=clone:stop_duration=600,"
                 f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}")
-        bloco = plano["bloco"] if plano["bloco"] in ("punch", "punch_final") else "close"
+        bloco = plano["bloco"]
     elif plano["close"]:
         x, y, cw, ch = caixa_close(*dims, plano["rosto"])
         base = f"crop={cw}:{ch}:{x}:{y},scale={w}:{h}"

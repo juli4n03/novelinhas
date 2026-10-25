@@ -23,7 +23,7 @@ Responda sempre em português do Brasil. O dono do projeto é analista de dados 
 | 1. Roteiro (Gemini, structured output) | `src/gerar_roteiro.py` | pronto; formatos narração e diálogo; temas realista e frutas |
 | 2. Imagens (uma por cena + hook) | `src/gerar_imagens.py` | pronto; referências do elenco humano em `assets/personagens/` (ainda fotorrealistas: migração 3D pendente), frutas em `assets/personagens/frutas/`; confere texto legível em cada imagem |
 | 3. Voz pt-BR | `src/gerar_voz.py` | pronto: narração com edge-tts; diálogo com Gemini TTS por personagem, cache por fala e checagem de troca de voz |
-| 2b. Animar cenas (image-to-video, opcional, pago) | `src/animar_cenas.py` | pronto (2026-10-24); padrão `vidu/viduq2-pro-fast_img2video` (Model Studio, Singapura, US$ 0,016/s 720p, clipe do tamanho da cena até 10 s); `VIDEO_MODEL` troca (Wan 2.6, Omni); híbrido = hook + 1ª virada com personagem + cena final; 1ª história animada (com Omni): fazenda |
+| 2b. Animar cenas (image-to-video, opcional, pago) | `src/animar_cenas.py` | pronto (2026-10-24); padrão **WaveSpeed** `vidu/q2-pro/image-to-video-fast` (US$ 0,04 + 0,01/s; clipes curtos, teto `ANIMAR_MAX_SEG`=5 s); `ANIMAR_PROVIDER` (wavespeed, dashscope, veo, omni) e `ANIMAR_MODEL`; modos híbrido/tudo (tudo sem contexto), `--boomerang`; fazenda animada por inteiro com WaveSpeed |
 | 4. Montagem (FFmpeg) | `src/montar_video.py` | pronto (v2, 2026-10-23): enquadramentos ~3s com close no rosto, cortes/flash, trilha por clima com ducking, efeitos, -14 LUFS, cartela final; usa `clipes/` quando existe (Ken Burns no resto) |
 | 5. Orquestrador | `src/run.py` | pronto; ordem roteiro → voz → imagens → [animar, com `--animar`] → vídeo |
 | 6. Trilhas | `src/gerar_trilhas.py` | 3 trilhas Lyria em `assets/trilha/` (tristeza, tensão, redenção) |
@@ -33,7 +33,7 @@ Postagem nas plataformas é **manual** por decisão do dono (TikTok exige audito
 
 ## Decisões já tomadas (não reabra sem motivo)
 
-- **V1 = imagem + movimento (Ken Burns via FFmpeg)**; desde 2026-10-24 há a etapa opcional de **image-to-video** (`animar_cenas.py`, caminho A do doc "Movimento nas cenas"), em modo híbrido. Narração é nossa: clipes mudos, sem lip-sync.
+- **V1 = imagem + movimento (Ken Burns via FFmpeg)**; desde 2026-10-24 há a etapa opcional de **image-to-video** (`animar_cenas.py`, caminho A do doc "Movimento nas cenas"). Narração é nossa: clipes mudos, sem lip-sync. **O custo cai gerando menos segundos**: clipe curto (até 5 s) e a montagem segura o último quadro sob o Ken Burns do bloco; nunca clipe do tamanho da cena inteira. Fornecedor padrão: WaveSpeed (Vidu Q2 Pro Fast); Alibaba (403) e Veo (404) em espera, código mantido.
 - Texto: Gemini API, free tier, modelo em `GEMINI_MODEL` (padrão `gemini-3.8-flash`; o `gemini-2.5-flash` deu 404 "no longer available to new users" em 2026-10-23). Saída sempre em JSON via `response_schema`.
 - Imagens: Gemini image (Nano Banana). **Não há free tier na API para imagem** (página oficial de preços, 2026-10-23); padrão `IMAGEM_MODEL=gemini-3.1-flash-lite-image` (~US$ 0,034/imagem 1K). Rosto fixo via imagem de referência por personagem em `assets/personagens/`. Toda chamada imprime custo e pede confirmação; nunca refaz imagem existente.
 - Fichas visuais, tipos de justiça e **estilo de render** vivem na `bible.md` no formato `` - `id` — ... `` e são lidos pelo código (enums do esquema, referências de imagem, sufixo dos prompts). Não duplique essas listas no código.
@@ -71,6 +71,8 @@ Postagem nas plataformas é **manual** por decisão do dono (TikTok exige audito
 - `response_schema`: a API recusa com `400 INVALID_ARGUMENT` genérico (a) qualquer lista dentro de cada cena (partes → cenas → lista) e (b) `minItems`/`maxItems` em listas grandes combinados com enums nos itens. Por isso `personagens` da cena é texto ("protagonista, sogra") e a lista de cenas do diálogo não tem limites — a quantidade vai no prompt e na validação.
 - `-filter_complex_script` saiu no ffmpeg 9: use `-/filter_complex arquivo`. `xfade` de 1 quadro encerra a cadeia antes da hora: corte seco é `concat`, `xfade` só para transição de verdade.
 - Upload de arquivo com acento no nome quebra (cabeçalho HTTP é ASCII): envie `io.BytesIO(bytes)`.
+- WaveSpeed: imagem por `/api/v3/media/upload/binary` (`download_url`); `bgm` (música) vem ligado por padrão, mandamos `false`; duração 1–8 s; respostas embrulhadas em `data`; resultado em `/predictions/{id}/result` (`completed` → `outputs[0]`). Clipe de 4 s ficou em 4,08 s, 718×1286, 24 fps, sem som nem marca d'água (2026-10-24).
+- Veo 3.1 Lite: `models.get("veo-3.1-lite-generate-preview")` responde, mas gerar dá 404 "no longer available" (2026-10-24). Não é sinal de que o modelo funciona.
 - Model Studio (Alibaba, Singapura): o Vidu (`viduq2-pro-fast`) só aceita a imagem por URL → upload temporário (`getPolicy`, `oss://`, cabeçalho `X-DashScope-OssResourceResolve: enable`; a credencial é por modelo). Duração máxima 10 s; proporção segue a imagem; `watermark` padrão `false` (mandamos explícito; não muda o preço). O `wan2.6-i2v-flash` dá `403 AccessDenied.Unpurchased` na conta do dono (não disponível em Singapura). `DASHSCOPE_BASE_URL` copiado do console termina em `/api/v1` e a esteira remove.
 - Veo saiu da Gemini API (preview desligado em 2026-10-22; a chave só lista `gemini-omni-1.1-flash`). O Omni não tem parâmetro de duração (sempre ~10 s) nem desliga o áudio (a montagem descarta); 720p 9:16 deu 57.920 tokens de vídeo = ~US$ 1,02 por clipe, ~40 s por chamada.
 - Interactions API (TTS, Lyria, Omni): o SDK refaz 429 sozinho e dorme o `Retry-After` inteiro, sem teto (3 h quando a cota diária acaba; parecia travamento). Use `http_options=HTTP_INTERACTIONS` (SDK só refaz 500/503). Os erros dela não herdam de `google.genai.errors.APIError` (têm `status_code`, não `code`): use `codigo_http(e)`/`erro_transitorio(e)`.
@@ -78,7 +80,7 @@ Postagem nas plataformas é **manual** por decisão do dono (TikTok exige audito
 
 ## Próximos passos (em ordem)
 
-1. Testar o **Vidu** (`vidu/viduq2-pro-fast_img2video`, padrão) na fazenda e comparar com a versão Omni: `animar_cenas.py --saida clipes_vidu` e `montar_video.py --clipes clipes_vidu --saida video_vidu`. Estimado: híbrido 58 s ≈ US$ 0,93; tudo 180 s ≈ US$ 2,88. Primeiro clipe confirma o upload `oss://` (não documentado especificamente para o Vidu).
+1. Dono assiste à fazenda animada pela WaveSpeed (modo tudo, `validacao/…-WAVESPEED`) ao lado da do Omni e decide o padrão de produção (híbrido \~US$ 0,61 ou tudo \~US$ 1,65 por história).
 2. Terminar a voz de `2026-10-24-o-golpe-da-falsa-gravidez` (cota do TTS zerada; as 34 imagens e as falas 1–6 estão prontas) e decidir se ela também ganha animação.
 3. Migrar o elenco humano para 3D: apagar `assets/personagens/*.jpg` (não a subpasta `frutas/`), rodar `--referencias` (~US$ 0,27, pede confirmação), revisar os 8 retratos (assinaturas de cor preservadas? rostos distintos? nada parecido com personagem de estúdio?), gerar 1 história nova e assistir no celular. Comandos na seção de imagens do `README.md`.
 4. Dono assiste às histórias em `validacao/` e decide o formato principal do canal. A fazenda animada (narração, frutas 3D, híbrido) foi aprovada em 2026-10-24.
@@ -86,4 +88,4 @@ Postagem nas plataformas é **manual** por decisão do dono (TikTok exige audito
 6. Cauda silenciosa (< 61 s): mostrar a pergunta de engajamento na tela em vez de imagem parada (conferir com a cartela final da montagem v2).
 7. `--placeholder` em `gerar_imagens.py` (imagens sólidas) para testar a montagem sem gastar; `criado_em` ISO no `roteiro.json` e ordenar o histórico por ele (mtime quebra ao copiar do Drive).
 8. Sons de ambiente/foley por cena (pedido recorrente nas avaliações do Gemini).
-9. Animação: decidir entre híbrido e tudo animado conforme o teste do Vidu (Vidu: \~US$ 0,93 / 2,88 por história; Omni: \~US$ 8 / 24). Lip-sync (InfiniteTalk) só se o formato diálogo for o escolhido.
+9. Animação: Alibaba volta a ser opção se o dono liberar a conta (403); Veo pela Vertex AI só com projeto GCP. Lip-sync (InfiniteTalk, também na WaveSpeed) só se o formato diálogo for o escolhido.
