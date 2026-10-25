@@ -69,7 +69,7 @@ Postagem nas plataformas é **manual** por decisão do dono (TikTok exige audito
 
 ## Armadilhas da API (descobertas por bisseção, 2026-10-23)
 
-- `response_schema`: a API recusa com `400 INVALID_ARGUMENT` genérico (a) qualquer lista dentro de cada cena (partes → cenas → lista) e (b) `minItems`/`maxItems` em listas grandes combinados com enums nos itens. Por isso `personagens` da cena é texto ("protagonista, sogra") e a lista de cenas do diálogo não tem limites — a quantidade vai no prompt e na validação.
+- `response_schema`: a API recusa com `400 INVALID_ARGUMENT` genérico (a) qualquer lista dentro de cada cena (partes → cenas → lista), (b) `minItems`/`maxItems` em listas grandes combinados com enums nos itens e (c) esquema grande demais: com o campo `falas` (5ª propriedade da cena) passou do limite, e tirar `minItems`/`maxItems` de qualquer lista resolveu (escolhidas as hashtags; bisseção de 2026-10-25). Por isso `personagens` da cena é texto ("protagonista, sogra") e a lista de cenas do diálogo não tem limites — a quantidade vai no prompt e na validação.
 - `-filter_complex_script` saiu no ffmpeg 9: use `-/filter_complex arquivo`. `xfade` de 1 quadro encerra a cadeia antes da hora: corte seco é `concat`, `xfade` só para transição de verdade.
 - Upload de arquivo com acento no nome quebra (cabeçalho HTTP é ASCII): envie `io.BytesIO(bytes)`.
 - WaveSpeed: imagem por `/api/v3/media/upload/binary` (`download_url`); `bgm` (música) vem ligado por padrão, mandamos `false`; duração 1–8 s; respostas embrulhadas em `data`; resultado em `/predictions/{id}/result` (`completed` → `outputs[0]`). Clipe de 4 s ficou em 4,08 s, 718×1286, 24 fps, sem som nem marca d'água (2026-10-24).

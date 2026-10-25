@@ -179,7 +179,10 @@ def montar_esquema(papeis: list[str], justicas: list[str]) -> dict:
         "description": f"falas de outros personagens nesta cena, na ordem, no formato 'papel: texto' separadas por "
                        f"' || ' (papéis: {', '.join(papeis + ['figurante'])}). Vazio se não houver fala.",
     }
-    falante = {"type": "string", "enum": papeis + ["figurante"]}
+    # Texto e não enum: enum dentro de cada parte + minItems/maxItems na lista de partes dá 400 genérico (armadilha
+    # do CLAUDE.md); normalizar_falas() confere o papel.
+    falante = {"type": "string", "description": f"quem diz: protagonista (a narradora) ou um destes papéis: "
+                                                f"{', '.join(papeis + ['figurante'])}"}
     cena = objeto({
         "narracao": texto,
         "falas": falas,
@@ -198,7 +201,9 @@ def montar_esquema(papeis: list[str], justicas: list[str]) -> dict:
         "falante_cliffhanger": falante,
         "pergunta_engajamento": texto,
         "legenda_post": texto,
-        "hashtags": {"type": "array", "minItems": 5, "maxItems": 8, "items": texto},
+        # Sem minItems/maxItems: com o campo "falas" o esquema passou do limite de complexidade da API (400 genérico;
+        # tirar os limites de qualquer lista resolve, 2026-10-25). A quantidade (5 a 8) vai no prompt.
+        "hashtags": {"type": "array", "items": texto},
     })
     personagem = objeto({
         "papel": {"type": "string", "enum": papeis + ["figurante"]},
