@@ -1125,7 +1125,8 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--arquetipo", choices=ARQUETIPOS, required=False)
     ap.add_argument("--cta", choices=CTA, default="A")
-    ap.add_argument("--formato", choices=FORMATOS, default="narracao", help="narracao (1ª pessoa) ou dialogo (só falas)")
+    ap.add_argument("--formato", choices=FORMATOS, default="dialogo",
+                    help="dialogo (só falas; padrão desde 2026-10-26) ou narracao (1ª pessoa com falas)")
     ap.add_argument("--tema", choices=TEMAS, default="realista", help="fichas visuais: realista ou frutas (3D)")
     ap.add_argument("--modelo", default=None, help="padrão: GEMINI_MODEL do .env ou gemini-3.8-flash")
     ap.add_argument("--inspiracao", type=Path, default=None,
