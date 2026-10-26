@@ -3,6 +3,20 @@
 O que mudou, por quê e quanto custou. Mais novo primeiro. Datas em horário de Brasília.
 Decisões vigentes e armadilhas ficam no `CLAUDE.md`; comandos no `README.md`.
 
+## 2026-10-26 (noite) — A/B do modelo de escrita: Gemini Pro × Claude Opus 5.5
+
+- **Motor Claude no roteiro em etapas**: `--modelo-escrita claude-opus-5-5` roda esqueleto, texto e revisão no
+  Claude Code sem interface (`claude -p`, esforço `high`) com o login da assinatura Claude Max do dono — sem custo de
+  API, gasta a cota do Max. Pasta vazia, sem ferramentas, sem CLAUDE.md (`CLAUDE_CODE_DISABLE_CLAUDE_MDS`; o `--bare`
+  ignora o CLAUDE.md, mas só aceita chave de API) e sem `ANTHROPIC_API_KEY` no ambiente. Esqueleto por `--json-schema`
+  (o esquema perde o `propertyOrdering` do Gemini). A conversão continua no Gemini Flash.
+- **A/B**: os 3 arquétipos em diálogo/frutas, cada um com `gemini-pro-latest` e `claude-opus-5-5`, mesmo prompt,
+  bíblia, histórico e conversão; todos os 6 sem erro. Opus: 10–14 min por história (Gemini: 3–4 min), 210 mil tokens
+  de saída nas 3 (US$ 5,25 em preço de API, ~US$ 1,75 por história; na assinatura, sem cobrança).
+- Comparação cega (A/B sorteado por história, ordem variada) no Drive: `roteiros_teste/2026-10-26-ab-modelo-de-escrita.md`;
+  chave, avisos e palavras em `…-CHAVE.md`; os 6 roteiros completos com logs em `roteiros_teste/2026-10-26-ab-modelo-de-escrita/`.
+  **Resultado: pendente** (leitura do dono e avaliação do Claude Fable 5.1).
+
 ## 2026-10-26 — roteiro em etapas
 
 - **Lip-sync descartado**: InfiniteTalk video-to-video (WaveSpeed) numa fala da sogra, US$ 0,24; o dono não viu

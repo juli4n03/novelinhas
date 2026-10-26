@@ -210,6 +210,9 @@ python src/montar_video.py --pasta output/<data>-<slug> --clipes clipes_vidu --s
   `roteiro_etapas/` (`esqueleto.json`, `texto_v1.md`, `revisao.md` = crítica do editor, `texto_final.md`).
   `--direto` gera num prompt só (como antes); `--esqueleto <pasta>/roteiro_etapas/esqueleto.json` reaproveita um
   esqueleto (ex.: a mesma história nos dois formatos).
+  `--modelo-escrita claude-opus-5-5` escreve as 3 etapas no Claude pelo `claude -p`, com o login da assinatura
+  (Claude Code instalado e logado com `claude auth login`; gasta a cota do Max, sem chave de API; ~10–14 min por
+  história). A conversão continua no Gemini Flash.
 
 - `roteiro.json`: a história; cada parte tem `segmentos` (hook, cenas, cliffhanger, CTA, pergunta),
   cada um com a `cena` cuja imagem fica na tela enquanto ele é narrado (`0` = imagem própria do hook).
