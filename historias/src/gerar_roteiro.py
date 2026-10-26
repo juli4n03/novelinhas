@@ -17,6 +17,7 @@ import argparse
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 import unicodedata
@@ -1093,20 +1094,42 @@ def gerar_em_etapas(args, modelo: str, anteriores: list[dict], fichas: dict[str,
     """Esqueleto -> texto -> revisão (modelo de escrita) -> conversão para o JSON da esteira (modelo rápido)."""
     import roteiro_etapas as re_
 
-    escrita = args.modelo_escrita or os.environ.get("GEMINI_MODEL_ESCRITA", re_.MODELO_ESCRITA_PADRAO)
+    escrita = args.modelo_escrita or os.environ.get("MODELO_ESCRITA") or re_.MODELO_ESCRITA_PADRAO
+    reserva = os.environ.get("GEMINI_MODEL_ESCRITA", re_.MODELO_ESCRITA_RESERVA)
+    if re_.e_claude(escrita) and not re_.claude_disponivel():
+        print(f"AVISO: `claude` não está instalado ou logado (claude auth login); escrita na reserva {reserva}")
+        escrita = reserva
     print(f"Roteiro em etapas ({args.formato}, tema {args.tema}): escrita {escrita}, conversão {modelo}")
+    usados = {}
+
+    def escrever(etapa: str, gerar, prompt: str, *extra):
+        """Roda a etapa no modelo de escrita; se o Claude falhar (cota do Max, sem login), passa para a reserva."""
+        nonlocal escrita
+        try:
+            resultado = gerar(prompt, escrita, *extra)
+        except (ErroGeracao, OSError, subprocess.SubprocessError) as e:
+            if not re_.e_claude(escrita):
+                raise
+            print(f"AVISO: {escrita} falhou na etapa {etapa} ({str(e)[:120]}); segue na reserva {reserva}")
+            escrita = reserva
+            resultado = gerar(prompt, escrita, *extra)
+        usados[etapa] = escrita
+        return resultado
+
     if args.esqueleto:
         esqueleto = json.loads(args.esqueleto.read_text(encoding="utf-8"))
         print(f"  1/4 esqueleto reaproveitado de {args.esqueleto.parent.parent.name}")
     else:
         print("  1/4 esqueleto...", flush=True)
-        esqueleto = re_.gerar_json(re_.prompt_esqueleto(args.arquetipo, args.tema, anteriores, inspiracao), escrita,
-                                   re_.esquema_esqueleto(list(fichas), justicas))
+        esqueleto = escrever("esqueleto", re_.gerar_json,
+                             re_.prompt_esqueleto(args.arquetipo, args.tema, anteriores, inspiracao),
+                             re_.esquema_esqueleto(list(fichas), justicas))
     print(f"      {esqueleto['titulo']}: {esqueleto['premissa']}")
     print("  2/4 texto...", flush=True)
-    texto_v1 = re_.gerar_texto(re_.prompt_texto(esqueleto, args.formato, args.tema, args.cta), escrita)
+    texto_v1 = escrever("texto", re_.gerar_texto, re_.prompt_texto(esqueleto, args.formato, args.tema, args.cta))
     print("  3/4 revisão...", flush=True)
-    revisao = re_.gerar_texto(re_.prompt_revisao(texto_v1, esqueleto, args.formato, args.tema, args.cta), escrita)
+    revisao = escrever("revisao", re_.gerar_texto,
+                       re_.prompt_revisao(texto_v1, esqueleto, args.formato, args.tema, args.cta))
     critica, texto = re_.texto_revisado(revisao)
     if len(re_.separar_partes(texto)) != TOTAL_PARTES:
         print("      AVISO: a revisão não devolveu as 3 partes; segue com o primeiro texto")
@@ -1116,6 +1139,8 @@ def gerar_em_etapas(args, modelo: str, anteriores: list[dict], fichas: dict[str,
                                   estilo_cena)
     roteiro = gerar_com_gemini(prompt, modelo, esquema)
     roteiro["modelo_escrita"] = escrita
+    if len(set(usados.values())) > 1:   # o Claude caiu no meio: registra quem escreveu cada etapa
+        roteiro["modelos_escrita"] = usados
     roteiro["esqueleto"] = esqueleto
     return roteiro, {"esqueleto.json": esqueleto, "texto_v1.md": texto_v1, "revisao.md": critica,
                      "texto_final.md": texto}
@@ -1134,8 +1159,8 @@ def main() -> int:
     ap.add_argument("--direto", action="store_true",
                     help="gera num prompt só, como antes de 2026-10-26 (sem esqueleto, texto e revisão)")
     ap.add_argument("--modelo-escrita", default=None,
-                    help="modelo das etapas de escrita (padrão: GEMINI_MODEL_ESCRITA do .env ou gemini-pro-latest); "
-                         "claude-* roda no `claude -p` com o login da assinatura (ex.: claude-opus-5-5)")
+                    help="modelo das etapas de escrita (padrão: MODELO_ESCRITA do .env ou claude-opus-5-5, pelo "
+                         "`claude -p` com o login da assinatura; reserva: GEMINI_MODEL_ESCRITA ou gemini-pro-latest)")
     ap.add_argument("--esqueleto", type=Path, default=None,
                     help="reaproveita o esqueleto de outra história (roteiro_etapas/esqueleto.json), ex.: comparar formatos")
     ap.add_argument("--dry-run", action="store_true", help="não chama a API; usa um roteiro de exemplo")

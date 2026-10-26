@@ -204,15 +204,18 @@ python src/montar_video.py --pasta output/<data>-<slug> --clipes clipes_vidu --s
 ## O que a etapa 1 entrega e confere
 
 - **Roteiro em etapas** (padrão desde 2026-10-26): esqueleto (segredo, motivo da vilã, uma virada por parte, pistas,
-  justiça) → texto puro → revisão crítica com reescrita, no modelo de escrita (`GEMINI_MODEL_ESCRITA`, padrão
-  `gemini-pro-latest`, free tier na chave de texto) → conversão para o JSON da esteira no modelo rápido
+  justiça) → texto puro → revisão crítica com reescrita, no modelo de escrita (padrão `claude-opus-5-5` pelo
+  `claude -p` da assinatura; reserva `GEMINI_MODEL_ESCRITA`, padrão `gemini-pro-latest`) → conversão para o JSON da
+  esteira no modelo rápido
   (`GEMINI_MODEL`). A régua é a seção "Regras de escrita" da bíblia. Os textos de cada etapa ficam em
   `roteiro_etapas/` (`esqueleto.json`, `texto_v1.md`, `revisao.md` = crítica do editor, `texto_final.md`).
   `--direto` gera num prompt só (como antes); `--esqueleto <pasta>/roteiro_etapas/esqueleto.json` reaproveita um
   esqueleto (ex.: a mesma história nos dois formatos).
-  `--modelo-escrita claude-opus-5-5` escreve as 3 etapas no Claude pelo `claude -p`, com o login da assinatura
-  (Claude Code instalado e logado com `claude auth login`; gasta a cota do Max, sem chave de API; ~10–14 min por
-  história). A conversão continua no Gemini Flash.
+  O Claude precisa do Claude Code instalado e logado (`claude auth login`) na máquina que roda a esteira; gasta a
+  cota do Max, sem chave de API, ~10–14 min por história. Sem login (ou se a cota acabar no meio), a etapa segue no
+  Gemini com `AVISO`. `--modelo-escrita gemini-pro-latest` (ou `MODELO_ESCRITA` no `.env`) força o Gemini.
+  Avisos de escrita do diálogo: parte que abre com cartela, Parte 1 que rebobina, cartela que narra ação, emoção com
+  gesto e mais de 2 valores em dinheiro na história.
 
 - `roteiro.json`: a história; cada parte tem `segmentos` (hook, cenas, cliffhanger, CTA, pergunta),
   cada um com a `cena` cuja imagem fica na tela enquanto ele é narrado (`0` = imagem própria do hook).

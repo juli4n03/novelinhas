@@ -10,18 +10,18 @@ Dona Pimenta x referências transcritas no acervo). Agora:
     3. revisão    (modelo de escrita, texto puro): crítica contra as regras e o texto reescrito
     4. conversão  (modelo rápido, JSON da esteira): cenas, [FALA], prompts de imagem, sem mudar o texto aprovado
 
-O modelo de escrita é GEMINI_MODEL_ESCRITA (padrão gemini-pro-latest, free tier na chave de texto). Os textos das
-etapas ficam em output/<história>/roteiro_etapas/ para conferir o raciocínio.
-
-Com um modelo `claude-*` (ex.: `--modelo-escrita claude-opus-5-5`), as etapas 1–3 rodam no Claude Code sem interface
-(`claude -p`) com o login da assinatura do dono (Claude Max): sem custo de API, mas gasta a cota do Max. A chamada roda
-numa pasta vazia, sem ferramentas e sem CLAUDE.md, para o modelo ver só o prompt. A conversão (etapa 4) continua no
-Gemini Flash.
+O modelo de escrita padrão é o Claude Opus 5.5 (A/B cego de 2026-10-26: venceu as 3 histórias contra o Gemini Pro),
+pelo Claude Code sem interface (`claude -p`) com o login da assinatura do dono (Claude Max): sem custo de API, gasta a
+cota do Max, ~10–14 min por história. A chamada roda numa pasta vazia, sem ferramentas e sem CLAUDE.md, para o modelo
+ver só o prompt. Reserva: GEMINI_MODEL_ESCRITA (padrão gemini-pro-latest, free tier), usada quando o `claude` não está
+instalado/logado ou falha no meio (cota do Max). Outro modelo: `--modelo-escrita` ou MODELO_ESCRITA no .env. A
+conversão (etapa 4) continua no Gemini Flash. Os textos das etapas ficam em output/<história>/roteiro_etapas/.
 """
 import difflib
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import time
@@ -34,7 +34,8 @@ from gerar_roteiro import (
     regra_nomes, secao_bible, secao_fichas,
 )
 
-MODELO_ESCRITA_PADRAO = "gemini-pro-latest"
+MODELO_ESCRITA_PADRAO = "claude-opus-5-5"
+MODELO_ESCRITA_RESERVA = "gemini-pro-latest"
 ANUNCIO = re.compile(r"\b(vai|vou|vamos|irá|iria)\s+\w+", re.I)   # gancho final que anuncia em vez de revelar
 
 
@@ -47,6 +48,17 @@ SISTEMA_CLAUDE = ("Você escreve roteiros de novela curta em português do Brasi
 
 def e_claude(modelo: str) -> bool:
     return modelo.startswith("claude")
+
+
+def claude_disponivel() -> bool:
+    """`claude` instalado e logado (o `--modelo-escrita claude-*` precisa da assinatura, não de chave)."""
+    if not shutil.which("claude"):
+        return False
+    try:
+        r = subprocess.run(["claude", "auth", "status"], capture_output=True, text=True, timeout=60)
+        return bool(json.loads(r.stdout).get("loggedIn"))
+    except (OSError, subprocess.SubprocessError, json.JSONDecodeError):
+        return False
 
 
 def esquema_claude(esquema):
@@ -176,11 +188,15 @@ def regras_formato(formato: str, cta: str) -> str:
     if formato == "dialogo":
         return f"""FORMATO DIÁLOGO (seção "Formato diálogo" da bíblia): sem narradora. Cada linha é uma fala:
 PAPEL (emoção curta em inglês): fala
-O PAPEL é o id da ficha em MAIÚSCULAS (PROTAGONISTA, SOGRA, MARIDO...) ou FIGURANTE. Passagem de tempo é uma linha
-"CARTELA: TEXTO EM MAIÚSCULAS" antes da fala. De {MIN_FALAS} a {MAX_FALAS} falas por parte, cada uma com 4 a
-{MAX_PALAVRAS_FALA} palavras, {MIN_PALAVRAS_DIALOGO} a {MAX_PALAVRAS_DIALOGO} palavras por parte (menos que isso o
-vídeo fica com menos de 60 s e não monetiza). A primeira fala de cada parte é o hook; a última é o gancho final.
-Ninguém fala CTA ("parte 2 no perfil")."""
+O PAPEL é o id da ficha em MAIÚSCULAS (PROTAGONISTA, SOGRA, MARIDO...) ou FIGURANTE. A emoção diz só como a voz
+soa, até 4 palavras ("smug", "crying, voice breaking"); nunca ação, gesto ou cenário no parêntese ("slapping a paper",
+"holding bottle"). Uma linha "CARTELA: TEXTO EM MAIÚSCULAS" antes da fala marca só tempo ou lugar ("NAQUELA NOITE",
+"NA FEIRA"), nunca ação ("SOGRA ENTRA NA COZINHA"), e nunca duas seguidas. De {MIN_FALAS} a {MAX_FALAS} falas por
+parte, cada uma com 4 a {MAX_PALAVRAS_FALA} palavras, {MIN_PALAVRAS_DIALOGO} a {MAX_PALAVRAS_DIALOGO} palavras por
+parte (menos que isso o vídeo fica com menos de 60 s e não monetiza): CONTE as falas de cada parte antes de responder.
+A primeira linha de cada parte é uma fala (o hook), nunca cartela; a Parte 1 segue em frente a partir do hook, sem
+abrir no fim e voltar ("UMA HORA ANTES"). A última fala é o gancho final. Criança ou bebê só mencionado, nunca
+presente na cena. Ninguém fala CTA ("parte 2 no perfil")."""
     return f"""FORMATO NARRAÇÃO COM FALAS: a protagonista narra em primeira pessoa; os outros personagens falam com a
 própria voz (seção "Regras de fala"). Uma frase por linha. Linha de narração: só o texto. Linha de fala:
 PAPEL: fala
@@ -243,7 +259,11 @@ Na crítica, aponte por parte, com a frase exata: frase de sentimento ou clichê
 falta de número ou de detalhe concreto; jargão (empresa, banco, lei, máquina) ou frase com mais de um detalhe; trecho
 difícil de entender ouvindo uma vez; cena centrada em processo em vez de pessoas; virada sem pista plantada; gancho
 final que anuncia em vez de revelar; vilã sem motivo; fala sem personalidade; trecho que não avança a história; ponta
-solta na justiça (algo que a protagonista perdeu e não volta); parte fora do tamanho. Depois reescreva
+solta na justiça (algo que a protagonista perdeu e não volta); mais de dois valores em dinheiro na história;
+característica da fruta explicada em voz alta em vez de sentida; confissão sem resistência (cede na primeira
+pergunta); criança ou bebê presente na cena; no diálogo, também: emoção com ação ou gesto no parêntese, cartela que
+narra ação, parte que abre com cartela, Parte 1 que abre no fim e rebobina; parte fora do tamanho (conte as falas).
+Depois reescreva
 corrigindo TUDO, mantendo os fatos do esqueleto, os papéis, o formato de linhas e o tamanho de cada parte.
 Responda neste formato:
 ### CRÍTICA
@@ -287,7 +307,8 @@ def prompt_conversao(texto: str, esqueleto: dict, formato: str, tema: str, cta: 
             else montar_prompt(arquetipo, cta, anteriores, estilo_cena, tema))
     if formato == "dialogo":
         como = """Cada linha "PAPEL (emoção): fala" vira UMA cena, na mesma ordem: "falante" = papel em minúsculas,
-"fala" = o texto da fala, "emocao" = a emoção entre parênteses. Uma linha "CARTELA: ..." vai em "cartela_antes" da
+"fala" = o texto da fala, "emocao" = a emoção entre parênteses, só a parte que diz como a voz soa (ação ou gesto
+que vier ali vai para o prompt de imagem, não para "emocao"). Uma linha "CARTELA: ..." vai em "cartela_antes" da
 cena seguinte."""
     else:
         como = """A primeira linha de cada parte é o "hook" (se for "PAPEL: fala", "falante_hook" = papel em
@@ -302,7 +323,9 @@ Converta o texto abaixo para o JSON pedido, SEM MUDAR NENHUMA PALAVRA: não rees
 não corte. Se uma regra de tamanho parecer não bater, mantenha o texto assim mesmo. Os fatos, o título, a logline, os
 personagens, o tipo de justiça e o "plano_da_virada" vêm do esqueleto. Sua tarefa é só a estrutura: {como}
 Os prompts de imagem, "bloco", "personagens", "pergunta_tela", "pergunta_engajamento", "legenda_post" e "hashtags"
-você escreve seguindo as regras acima.
+você escreve seguindo as regras acima. NENHUMA imagem mostra criança ou bebê, mesmo quando a fala fala de filho,
+gravidez ou bebê: mostre os adultos reagindo ou um objeto (sapatinho, berço vazio, exame dobrado); nunca escreva
+baby, child, kid, toddler ou infant no prompt de imagem.
 
 === ESQUELETO ===
 {json.dumps(esqueleto, ensure_ascii=False, indent=1)}
@@ -355,9 +378,79 @@ def nomes_fora_do_elenco(esqueleto: dict, falado_por_parte: dict[int, str]) -> l
     return avisos
 
 
+NUMEROS = set("""um uma dois duas tres quatro cinco seis sete oito nove dez onze doze treze quatorze catorze quinze
+dezesseis dezessete dezoito dezenove vinte trinta quarenta cinquenta sessenta setenta oitenta noventa cem cento duzentos
+duzentas trezentos quatrocentos quinhentos seiscentos setecentos oitocentos novecentos mil e""".split())
+TEMPO = set("""antes depois noite noites manha tarde tardes madrugada dia dias semana semanas mes meses ano anos hora horas
+minuto minutos hoje ontem amanha naquela naquele segunda terca quarta quinta sexta sabado domingo meia passado
+seguinte proximo proxima volta""".split())   # "DE VOLTA À ESTUFA" marca lugar
+LUGAR = {"na", "no", "nas", "nos", "em", "dentro", "fora", "perto", "atras", "longe", "debaixo"}
+REBOBINA = {"antes", "passado", "passada", "ontem"}
+GESTOS = set("""holding rubbing slapping pointing tossing throwing swinging planting grabbing entering running walking
+reading writing scrolling kissing leaning sitting standing hugging crossing waving opening closing looking staring
+eating drinking typing counting pulling pushing slamming dropping lifting picking handing showing turning tasting
+chewing wiping hiding carrying""".split())
+
+
+def valores_em_dinheiro(texto: str) -> list[str]:
+    """Valores ditos em voz alta ("mil e oitocentos reais", "cinco mil", "1800 reais"), normalizados e sem repetição."""
+    valores = []
+    for trecho in re.split(r"[.!?,;:\n]+", sem_acento(texto.replace("R$", " reais "))):   # número não atravessa frase
+        toks = re.findall(r"\w+", trecho)
+        i = 0
+        while i < len(toks):
+            j = i
+            while j < len(toks) and (toks[j] in NUMEROS or toks[j].isdigit()):
+                j += 1
+            corrida = toks[i:j]
+            while corrida and corrida[-1] == "e":
+                corrida = corrida[:-1]
+            reais = j < len(toks) and toks[j] in ("reais", "real")
+            if corrida and corrida[0] != "e" and ("mil" in corrida or reais):
+                v = " ".join(corrida)
+                if v not in valores:
+                    valores.append(v)
+            i = max(j, i + 1)
+    return valores
+
+
+def avisos_dialogo(roteiro: dict) -> list[str]:
+    """Regras do formato diálogo que a avaliação de 2026-10-26 (Claude Fable 5.1, A/B cego) achou nos dois modelos."""
+    avisos = []
+    for p in roteiro["partes"]:
+        n, cenas = p["numero"], p.get("cenas") or []
+        if cenas and (cenas[0].get("cartela_antes") or "").strip():
+            avisos.append(f"Parte {n}: abre com cartela (\"{cenas[0]['cartela_antes']}\"); a 1ª linha é fala (hook)")
+        com_acao = []
+        for i, c in enumerate(cenas, 1):
+            cartela = (c.get("cartela_antes") or "").strip()
+            if cartela:
+                toks = re.findall(r"\w+", sem_acento(cartela))
+                if n == 1 and REBOBINA & set(toks):
+                    avisos.append(f"Parte 1 cena {i}: cartela rebobina (\"{cartela}\"); a Parte 1 segue em frente")
+                if not (TEMPO & set(toks) or any(t.isdigit() or t in NUMEROS - {"e"} for t in toks)
+                        or (toks and toks[0] in LUGAR)):
+                    avisos.append(f"Parte {n} cena {i}: cartela narra ação (\"{cartela}\"); só tempo ou lugar")
+            emocao = (c.get("emocao") or "").strip()
+            voz = re.sub(r"holding back", "", emocao.lower())   # "holding back tears" é direção de voz, não gesto
+            if len(emocao.split()) > 4 or GESTOS & set(re.findall(r"[a-z]+", voz)):
+                com_acao.append(emocao)
+        if com_acao:   # um aviso por parte: um por cena soterrava os outros avisos
+            exemplos = "; ".join(f'"{e}"' for e in com_acao[:3])
+            avisos.append(f"Parte {n}: {len(com_acao)} emoções com ação ou longas demais (ex.: {exemplos}); "
+                          "a emoção diz só como a voz soa")
+    valores = valores_em_dinheiro(" ".join(c.get("fala", "") for p in roteiro["partes"] for c in p.get("cenas") or []))
+    if len(valores) > 2:
+        avisos.append(f"{len(valores)} valores em dinheiro na história (máximo 2): {', '.join(valores)}")
+    return avisos
+
+
 def avisos_de_escrita(roteiro: dict, bible: str, falado_por_parte: dict[int, str]) -> list[str]:
-    """Frase proibida (clichê de sentimento) e gancho final que anuncia em vez de revelar."""
+    """Frase proibida (clichê de sentimento), gancho final que anuncia em vez de revelar e, no diálogo, as regras de
+    hook, cartela, emoção e dinheiro (`avisos_dialogo`)."""
     avisos, proibidas = [], ler_proibidas(bible)
+    if roteiro.get("formato") == "dialogo":
+        avisos += avisos_dialogo(roteiro)
     for n, falado in falado_por_parte.items():
         plano = sem_acento(falado)
         for frase in proibidas:

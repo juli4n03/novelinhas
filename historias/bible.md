@@ -232,10 +232,16 @@ Vale quando o formato é `dialogo` e substitui, nesse formato, as regras de narr
   para o vai e volta de plano e contraplano). Troca de fala = troca de imagem: é o que dá o ritmo de 2 a 4 segundos.
 - 16 a 22 falas por parte, cada fala com 4 a 12 palavras (110 a 150 palavras por parte). A voz com emoção
   fala devagar (~1,5 palavra/s medido): 130 palavras dão ~75s. Falas curtas, coloquiais, com interrupções e reações.
-- A primeira fala de cada parte é o hook: a frase mais chocante, no meio do conflito ("Você vendeu a casa do meu pai?!").
-- Cada fala tem a emoção de entrega em inglês curto ("mocking, condescending", "crying, voice breaking", "whispering urgently").
+- A primeira linha de cada parte é uma fala, nunca cartela: é o hook, a frase mais chocante, no meio do conflito
+  ("Você vendeu a casa do meu pai?!"). A Parte 1 segue em frente a partir dali: nada de abrir no fim e voltar com
+  "UMA HORA ANTES" (quem ouve uma vez se perde no rebobinar; avaliação de 2026-10-26).
+- Cada fala tem a emoção de entrega em inglês curto, só como a voz soa, até 4 palavras ("mocking, condescending",
+  "crying, voice breaking", "whispering urgently"). Nada de ação, gesto ou cenário no parêntese ("slapping a paper on
+  the table", "holding bottle" estão errados): a voz não interpreta isso; a ação fica para a imagem.
   O texto pode ter, em inglês e com moderação, `<sigh>`, `<gasp>`, `<laugh>`, `<short pause>`.
-- Passagem de tempo: em vez de narrar, uma cartela antes da fala ("3 SEMANAS DEPOIS", "NAQUELA NOITE").
+- Cartela só marca tempo ou lugar ("3 SEMANAS DEPOIS", "NAQUELA NOITE", "NA FEIRA"), nunca ação ("SOGRA ENTRA NA
+  COZINHA", "ELAS COMEM O DOCE" são narradora disfarçada), e nunca duas seguidas.
+- Conte as falas antes de entregar: menos de 16 ou mais de 22 numa parte é erro, não detalhe.
 - O espectador entende tudo pelas falas: quem é quem, o que está em jogo e a virada. Nada de personagem explicando o óbvio.
 - Partes 1 e 2 terminam na fala do pior momento; o CTA não é falado, vai na cartela final ("CONTINUA... PARTE 2 NO PERFIL").
 - Parte 3 termina na vitória da protagonista ou no choque do antagonista; nada de moral da história.
@@ -285,6 +291,8 @@ partes e enchia o tempo com frase de sentimento. Estas regras valem para os dois
   Liguei de novo. Caixa postal."), nunca de nomear o sentimento ("meu coração se partiu"). Ver "Frases proibidas".
 - **Concreto e com número.** Valor em reais, hora, dia, prazo, lugar, objeto ("Mil e oitocentos reais", "Na sexta, às
   seis", "três viagens por sábado"). O público precisa saber, na Parte 1, o que a protagonista perde se perder.
+  **No máximo dois valores em dinheiro na história inteira**, sempre ditos com o mesmo número: quem ouve uma vez não
+  guarda cento e vinte mil, oitenta mil, trinta mil e dois mil e duzentos.
 - **Claro ao ouvir uma vez.** Palavras do dia a dia de uma família simples; nada de jargão de empresa, banco, lei ou
   máquina (patente, CNPJ, hipoteca, contrato de exclusividade, inspeção, rotor). No máximo UM detalhe por frase: "Ela
   mastigava chiclete sentada na minha mesa" é bom; "mastigava chiclete de uva sentada na minha mesa suja" é demais.
@@ -292,7 +300,12 @@ partes e enchia o tempo com frase de sentimento. Estas regras valem para os dois
   mas jargão e detalhe demais deixaram a história difícil de seguir.
 - **Conflito entre pessoas, não processo.** O centro de cada cena é alguém fazendo algo contra alguém (tomar, mentir,
   humilhar, expulsar, confessar), não química, máquina ou burocracia. A característica da fruta é o gatilho, não a
-  aula.
+  aula: aparece no que o personagem sente ou faz ("Ai! Essa tampa arde. Deve ser o tempero."), nunca explicada em voz
+  alta ("pimentão doce desmaia com pimenta forte", "o chuchu sugou o veneno").
+- **Confissão com resistência**: quem é pego nega ou desconversa ao menos uma vez antes de ceder. Confessar na
+  primeira pergunta (ou gritar o próprio motivo: "Eu devo oitenta mil de aposta!") é fraco.
+- **Criança ou bebê só mencionado**: pode existir na história (gravidez, filho), mas nunca está presente na cena nem
+  aparece em imagem (ver "O que NUNCA fazer"); a cena mostra os adultos ou um objeto (sapatinho, berço vazio, exame).
 - **A vilã tem motivo e plano** (inveja, dívida, medo de perder o filho, ganância) e é esperta: o plano dela quase dá
   certo. Vilã só malvada, sem razão, é fraca.
 - **Toda virada é plantada.** Antes de cada revelação o público viu pelo menos uma pista (um objeto, um gesto, uma fala
@@ -345,8 +358,8 @@ sem maiúsculas):
 
 ### Exemplo de ritmo (não reutilize fatos, objetos, nomes ou falas)
 
-Mesma Parte 1 nos dois formatos, só para mostrar o ritmo e as regras acima (199 palavras na narração; 21 falas no
-diálogo).
+Mesma Parte 1 nos dois formatos, só para mostrar o ritmo e as regras acima (199 palavras na narração; 19 falas no
+diálogo, que começa no meio do conflito e segue em frente, sem rebobinar).
 
 Narração com falas:
 
@@ -373,30 +386,27 @@ SOGRA: Já vendi. E quem assinou o recibo foi você.
 Diálogo (sem narradora):
 
 ```
-SOGRA (smug): Essa carretinha agora é da minha família, Chuchu!
-CARTELA: UMA SEMANA ANTES
-PROTAGONISTA (proud, breathless): Mil e oitocentos reais, Pimentão! Um ano de doce de abóbora!
-MARIDO (distracted): Bonita. Cabe a feira toda aí?
-PROTAGONISTA (excited): Cabe! Chega de três viagens nas costas.
-CARTELA: SÁBADO, NA FEIRA
-SOGRA (fake sweet): Vendeu tudo, querida? Quanto rende isso por mês?
-PROTAGONISTA (wary): Por que a senhora quer saber?
-SOGRA (writing on a note): Curiosidade de sogra. Só curiosidade.
-CARTELA: QUARTA À NOITE
-MARIDO (casual): Chu, me empresta a chave reserva? A mãe quer dar uma volta.
-PROTAGONISTA (hesitant): Só uma volta, Pimentão.
-MARIDO (kissing her forehead): Só uma volta.
-CARTELA: SEXTA, SEIS DA TARDE
-ALIADA (running, out of breath): Chuchu! Engataram sua carretinha na caminhonete!
-PROTAGONISTA (panicked): Quem engatou?
-ALIADA (worried): A sua sogra. Saiu pra cidade cantando pneu.
-PROTAGONISTA (on the phone, shaky): Pimentão, atende... atende!
+PROTAGONISTA (panicked): Pimentão, cadê a minha carretinha?!
+MARIDO (mumbling, evasive): A mãe pegou emprestado, Chu.
+PROTAGONISTA (breathless): Mil e oitocentos reais! Um ano de doce de abóbora!
+MARIDO (dismissive): É só uma volta. Ela devolve.
+PROTAGONISTA (shaky, pleading): Atende, Dona Pimenta... atende!
 PROTAGONISTA (whispering): Caixa postal. De novo.
-MARIDO (whistling, entering): Chegou cedo hoje, amor?
-PROTAGONISTA (cold): Cadê a minha carretinha?
-MARIDO (avoiding her eyes): Pergunta pra minha mãe.
-SOGRA (tossing a paper on the table): Já vendi, querida. Tá tudo assinado.
-PROTAGONISTA (reading, horrified): Essa assinatura... é a minha?
+CARTELA: NO QUINTAL
+ALIADA (out of breath): Chuchu! Engataram na caminhonete e foram pra cidade!
+PROTAGONISTA (wary): A minha sogra nem dirige, Dona Abóbora.
+ALIADA (worried): Tinha um homem de chapéu no volante.
+CARTELA: NAQUELA NOITE
+MARIDO (too casual): Chegou cedo, amor? Janta pronta?
+PROTAGONISTA (cold): Cadê a chave reserva da carretinha?
+MARIDO (hesitant): Tá... com a mãe. Ela pediu.
+PROTAGONISTA (sharp): E você deu, sem me perguntar.
+SOGRA (fake sweet): Boa noite, querida. Vendeu bem no sábado?
+PROTAGONISTA (cold, steady): Cadê a minha carretinha, Dona Pimenta?
+SOGRA (smug): Aquela carretinha agora é da minha família.
+PROTAGONISTA (furious): Eu paguei cada moeda!
+SOGRA (smug, final): Já vendi, querida. E quem assinou foi você.
+PROTAGONISTA (horrified, whispering): Essa assinatura... é a minha?
 ```
 
 ## Regras de hook (primeiros 3 segundos)

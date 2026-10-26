@@ -15,7 +15,15 @@ Decisões vigentes e armadilhas ficam no `CLAUDE.md`; comandos no `README.md`.
   de saída nas 3 (US$ 5,25 em preço de API, ~US$ 1,75 por história; na assinatura, sem cobrança).
 - Comparação cega (A/B sorteado por história, ordem variada) no Drive: `roteiros_teste/2026-10-26-ab-modelo-de-escrita.md`;
   chave, avisos e palavras em `…-CHAVE.md`; os 6 roteiros completos com logs em `roteiros_teste/2026-10-26-ab-modelo-de-escrita/`.
-  **Resultado: pendente** (leitura do dono e avaliação do Claude Fable 5.1).
+- **Resultado: Opus 5.5 venceu as 3** (Claude Fable 5.1 às cegas, confiança alta nas 3: viradas plantadas e pagas,
+  vilã com motivo, natureza da fruta como prova; o Gemini teve furos de lógica, justiça por acaso e 13–15 falas por
+  parte). Dono aprovou: **Opus 5.5 vira o padrão de escrita**, com reserva automática no Gemini.
+- **Correções da avaliação** (valiam para os dois modelos), na bíblia e nos prompts de texto/revisão/conversão: emoção
+  só de voz (sem gesto); cartela só tempo ou lugar, nunca duas seguidas; 1ª linha de cada parte é fala; Parte 1 sem
+  rebobinar ("UMA HORA ANTES" — o próprio exemplo de ritmo em diálogo fazia isso e foi reescrito); no máximo 2 valores
+  em dinheiro; característica da fruta sentida, não explicada; confissão com resistência; criança só mencionada (o
+  Segredo do Opus pôs "baby" em 10 imagens). Avisos novos no código para as 5 primeiras (nos 6 roteiros do A/B pegaram
+  o que o Fable apontou).
 
 ## 2026-10-26 — roteiro em etapas
 
