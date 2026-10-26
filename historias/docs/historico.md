@@ -19,6 +19,11 @@ Decisões vigentes e armadilhas ficam no `CLAUDE.md`; comandos no `README.md`.
   pessoas e justiça completa); "O Falso Fogo da Biquinho" em narração e, com o mesmo esqueleto, em diálogo (uma 1ª versão
   em diálogo trouxe o "Batata" do exemplo: aviso de nome e exemplo trocado). Comparação no Drive:
   `roteiros_teste/2026-10-26-teste-roteiro-em-etapas.md`.
+- **Dono escolheu só diálogo** (vira o padrão). Vídeo de "O Falso Fogo da Biquinho" em diálogo, tudo animado: voz
+  Gemini TTS 64,7 / 65,5 / 62,1 s (checagem acusou possível troca de timbre em 9 falas); 31 imagens + 12 refeitas
+  (humanos na multidão, texto legível, mão humana; multidão só sumiu pedindo a personagem sozinha) = US$ 1,44;
+  23 clipes = US$ 1,69. **Total US$ 3,13.** -13,8 a -14,7 LUFS. Drive: `historias/2026-10-26-o-falso-fogo-da-biquinho/`
+  e `validacao/…-DIALOGO/`.
 
 ## 2026-10-25 (noite) — regras de hook pelo acervo de referências
 
