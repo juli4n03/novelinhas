@@ -274,12 +274,12 @@ def falado(parte: dict) -> str:
 
 def nomes_fora_do_elenco(esqueleto: dict, falado_por_parte: dict[int, str]) -> list[str]:
     """Nome próprio no texto que não é do elenco do esqueleto (ex.: o "Batata" do exemplo de ritmo vazou no diálogo de
-    2026-10-26). Apelido que é pedaço do nome ("Chu" de Chuchu) passa."""
+    2026-10-26). Apelido que começa como o nome ("Chu", "Chuzinha" de Chuchu) passa."""
     elenco = {sem_acento(t) for p in esqueleto.get("personagens", []) for t in re.findall(r"\w+", p["nome"])}
     avisos = []
     for n, texto in falado_por_parte.items():
         estranhos = {nome for nome in nomes_citados(texto)
-                     if not any(e.startswith(sem_acento(nome)) or sem_acento(nome).startswith(e) for e in elenco)}
+                     if not any(e[:3] == sem_acento(nome)[:3] for e in elenco)}   # apelido começa como o nome
         if estranhos:
             avisos.append(f"Parte {n}: nome fora do elenco do esqueleto: {', '.join(sorted(estranhos))}")
     return avisos

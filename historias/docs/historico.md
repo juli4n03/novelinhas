@@ -3,6 +3,23 @@
 O que mudou, por quê e quanto custou. Mais novo primeiro. Datas em horário de Brasília.
 Decisões vigentes e armadilhas ficam no `CLAUDE.md`; comandos no `README.md`.
 
+## 2026-10-26 — roteiro em etapas
+
+- **Lip-sync descartado**: InfiniteTalk video-to-video (WaveSpeed) numa fala da sogra, US$ 0,24; o dono não viu
+  diferença e a correlação boca × voz empatou (+0,35 Vidu × +0,34). Comparação em `validacao/teste_lipsync/`.
+- **Diagnóstico dos roteiros** (dono: "bem fracos"): referências transcritas inteiras (Gemini, pedaços de 60 s; chamadas
+  longas caíam com "Server disconnected"). A Dona Pimenta esticava a única virada da referência original (2:18) por 3
+  partes e enchia com frase de sentimento; revelação sem pista; gancho que anuncia; prompt quase todo de formato. As
+  novelinhas de referência que mais performam são só diálogo; a do @novelinhafrute usa a natureza do legume (as folhas
+  da coentro) como motor da história.
+- Bíblia: "Regras de escrita", "Frases proibidas" e "Exemplo de ritmo" (a Parte 1 da Dona Pimenta reescrita nos dois
+  formatos). Código: `roteiro_etapas.py` (esqueleto → texto → revisão no `gemini-pro-latest`; conversão no Flash),
+  avisos de clichê, gancho que anuncia/narrado, nome fora do elenco e conversão infiel.
+- Testes (free tier): "O Leite do Chuchu" (estrutura boa, mas jargão e processo demais → regras de clareza, conflito entre
+  pessoas e justiça completa); "O Falso Fogo da Biquinho" em narração e, com o mesmo esqueleto, em diálogo (uma 1ª versão
+  em diálogo trouxe o "Batata" do exemplo: aviso de nome e exemplo trocado). Comparação no Drive:
+  `roteiros_teste/2026-10-26-teste-roteiro-em-etapas.md`.
+
 ## 2026-10-25 (noite) — regras de hook pelo acervo de referências
 
 - Ferramenta `referencias/baixar.py` (PR #13): 4 vídeos no acervo (@novelinhafrute, @storysanimateds,
