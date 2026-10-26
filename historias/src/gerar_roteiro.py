@@ -1100,8 +1100,8 @@ def gerar_em_etapas(args, modelo: str, anteriores: list[dict], fichas: dict[str,
         print(f"  1/4 esqueleto reaproveitado de {args.esqueleto.parent.parent.name}")
     else:
         print("  1/4 esqueleto...", flush=True)
-        esqueleto = gerar_com_gemini(re_.prompt_esqueleto(args.arquetipo, args.tema, anteriores, inspiracao), escrita,
-                                     re_.esquema_esqueleto(list(fichas), justicas))
+        esqueleto = re_.gerar_json(re_.prompt_esqueleto(args.arquetipo, args.tema, anteriores, inspiracao), escrita,
+                                   re_.esquema_esqueleto(list(fichas), justicas))
     print(f"      {esqueleto['titulo']}: {esqueleto['premissa']}")
     print("  2/4 texto...", flush=True)
     texto_v1 = re_.gerar_texto(re_.prompt_texto(esqueleto, args.formato, args.tema, args.cta), escrita)
@@ -1134,7 +1134,8 @@ def main() -> int:
     ap.add_argument("--direto", action="store_true",
                     help="gera num prompt só, como antes de 2026-10-26 (sem esqueleto, texto e revisão)")
     ap.add_argument("--modelo-escrita", default=None,
-                    help="modelo das etapas de escrita (padrão: GEMINI_MODEL_ESCRITA do .env ou gemini-pro-latest)")
+                    help="modelo das etapas de escrita (padrão: GEMINI_MODEL_ESCRITA do .env ou gemini-pro-latest); "
+                         "claude-* roda no `claude -p` com o login da assinatura (ex.: claude-opus-5-5)")
     ap.add_argument("--esqueleto", type=Path, default=None,
                     help="reaproveita o esqueleto de outra história (roteiro_etapas/esqueleto.json), ex.: comparar formatos")
     ap.add_argument("--dry-run", action="store_true", help="não chama a API; usa um roteiro de exemplo")

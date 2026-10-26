@@ -12,10 +12,18 @@ Dona Pimenta x referências transcritas no acervo). Agora:
 
 O modelo de escrita é GEMINI_MODEL_ESCRITA (padrão gemini-pro-latest, free tier na chave de texto). Os textos das
 etapas ficam em output/<história>/roteiro_etapas/ para conferir o raciocínio.
+
+Com um modelo `claude-*` (ex.: `--modelo-escrita claude-opus-5-5`), as etapas 1–3 rodam no Claude Code sem interface
+(`claude -p`) com o login da assinatura do dono (Claude Max): sem custo de API, mas gasta a cota do Max. A chamada roda
+numa pasta vazia, sem ferramentas e sem CLAUDE.md, para o modelo ver só o prompt. A conversão (etapa 4) continua no
+Gemini Flash.
 """
 import difflib
 import json
+import os
 import re
+import subprocess
+import tempfile
 import time
 import unicodedata
 
@@ -32,9 +40,71 @@ ANUNCIO = re.compile(r"\b(vai|vou|vamos|irá|iria)\s+\w+", re.I)   # gancho fina
 
 # ---------------------------------------------------------------- chamadas
 
+ESFORCO_CLAUDE = "high"   # o Opus 5.5 vem em "medium"; escrita pede mais
+SISTEMA_CLAUDE = ("Você escreve roteiros de novela curta em português do Brasil. Responda só com o que o pedido "
+                  "solicita, sem comentários sobre o processo.")
+
+
+def e_claude(modelo: str) -> bool:
+    return modelo.startswith("claude")
+
+
+def esquema_claude(esquema):
+    """JSON Schema padrão: tira o `propertyOrdering` (só o Gemini usa) e fecha os objetos."""
+    if isinstance(esquema, list):
+        return [esquema_claude(e) for e in esquema]
+    if not isinstance(esquema, dict):
+        return esquema
+    out = {k: esquema_claude(v) for k, v in esquema.items() if k != "propertyOrdering"}
+    if out.get("type") == "object":
+        out["additionalProperties"] = False
+    return out
+
+
+def chamar_claude(prompt: str, modelo: str, esquema: dict | None = None):
+    """`claude -p` com o login da assinatura: texto livre, ou o objeto validado contra `esquema`."""
+    cmd = ["claude", "-p", "--model", modelo, "--effort", ESFORCO_CLAUDE, "--tools", "", "--setting-sources", "project",
+           "--no-session-persistence", "--system-prompt", SISTEMA_CLAUDE, "--output-format", "json"]
+    if esquema:
+        cmd += ["--json-schema", json.dumps(esquema_claude(esquema), ensure_ascii=False)]
+    env = {**os.environ, "CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}
+    for chave in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"):   # nunca a API paga: só o login do Max
+        env.pop(chave, None)
+    for tentativa in range(1, TENTATIVAS_API + 1):
+        with tempfile.TemporaryDirectory() as vazio:
+            r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, cwd=vazio, env=env, timeout=1800)
+        try:
+            d = json.loads(r.stdout)
+        except json.JSONDecodeError:
+            d = {"is_error": True, "result": (r.stderr or r.stdout)[-500:]}
+        if not d.get("is_error"):
+            uso = d.get("modelUsage", {}).get(modelo, {})
+            print(f"      {modelo}: {uso.get('outputTokens', '?')} tokens de saída "
+                  f"(equivalente de API US$ {d.get('total_cost_usd', 0):.2f}; na assinatura, sem cobrança)", flush=True)
+            if esquema:
+                if d.get("structured_output") is None:
+                    raise ErroGeracao("o claude não devolveu o objeto do esquema")
+                return d["structured_output"]
+            if (d.get("result") or "").strip():
+                return d["result"].strip()
+        if tentativa == TENTATIVAS_API:
+            raise ErroGeracao(f"claude -p falhou: {d.get('result') or d.get('subtype')}")
+        print(f"    claude -p falhou ({str(d.get('result'))[:120]}); nova tentativa em {30 * tentativa}s...", flush=True)
+        time.sleep(30 * tentativa)
+    raise ErroGeracao("sem resposta")
+
+
+def gerar_json(prompt: str, modelo: str, esquema: dict) -> dict:
+    """Etapa com JSON (esqueleto) no modelo de escrita."""
+    from gerar_roteiro import gerar_com_gemini
+
+    return chamar_claude(prompt, modelo, esquema) if e_claude(modelo) else gerar_com_gemini(prompt, modelo, esquema)
+
+
 def gerar_texto(prompt: str, modelo: str) -> str:
     """Texto livre, em streaming: respostas longas sem stream caíam ("Server disconnected") em 2026-10-25."""
-    import os
+    if e_claude(modelo):
+        return chamar_claude(prompt, modelo)
 
     from google import genai
     from google.genai import errors
