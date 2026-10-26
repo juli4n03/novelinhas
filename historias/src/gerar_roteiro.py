@@ -1207,8 +1207,11 @@ def main() -> int:
         p["segmentos"] = montar_segmentos_dialogo(p) if dialogo else montar_segmentos(p, args.cta, total)
     avisos += validar_dialogo(roteiro) if dialogo else validar(roteiro) + validar_falas(roteiro, ler_vozes(bible))
     avisos += validar_regras(roteiro, fichas, anteriores, estilo_cena)
-    from roteiro_etapas import avisos_de_escrita, falado, fidelidade, separar_partes
-    avisos += avisos_de_escrita(roteiro, bible, {p["numero"]: falado(p) for p in roteiro["partes"]})
+    from roteiro_etapas import avisos_de_escrita, falado, fidelidade, nomes_fora_do_elenco, separar_partes
+    falado_por_parte = {p["numero"]: falado(p) for p in roteiro["partes"]}
+    avisos += avisos_de_escrita(roteiro, bible, falado_por_parte)
+    if roteiro.get("esqueleto"):
+        avisos += nomes_fora_do_elenco(roteiro["esqueleto"], falado_por_parte)
     if etapas.get("texto_final.md"):
         aprovado = separar_partes(etapas["texto_final.md"])
         for p in roteiro["partes"]:

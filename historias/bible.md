@@ -281,10 +281,18 @@ partes e enchia o tempo com frase de sentimento. Estas regras valem para os dois
 
 - **Cada parte é uma mini-história com a própria virada**: um fato novo que muda o que a protagonista (e o público)
   achava que estava acontecendo. Três partes = pelo menos três viradas. Nunca encher tempo com sentimento.
-- **Mostrar, não dizer.** A emoção vem de ação física, objeto, detalhe ou silêncio ("Liguei pro Batata. Caixa postal.
+- **Mostrar, não dizer.** A emoção vem de ação física, objeto, detalhe ou silêncio ("Liguei pro Pimentão. Caixa postal.
   Liguei de novo. Caixa postal."), nunca de nomear o sentimento ("meu coração se partiu"). Ver "Frases proibidas".
 - **Concreto e com número.** Valor em reais, hora, dia, prazo, lugar, objeto ("Mil e oitocentos reais", "Na sexta, às
   seis", "três viagens por sábado"). O público precisa saber, na Parte 1, o que a protagonista perde se perder.
+- **Claro ao ouvir uma vez.** Palavras do dia a dia de uma família simples; nada de jargão de empresa, banco, lei ou
+  máquina (patente, CNPJ, hipoteca, contrato de exclusividade, inspeção, rotor). No máximo UM detalhe por frase: "Ela
+  mastigava chiclete sentada na minha mesa" é bom; "mastigava chiclete de uva sentada na minha mesa suja" é demais.
+  Quem assiste entende quem quer o quê sem voltar o vídeo. Teste de 2026-10-26 ("O Leite do Chuchu"): estrutura boa,
+  mas jargão e detalhe demais deixaram a história difícil de seguir.
+- **Conflito entre pessoas, não processo.** O centro de cada cena é alguém fazendo algo contra alguém (tomar, mentir,
+  humilhar, expulsar, confessar), não química, máquina ou burocracia. A característica da fruta é o gatilho, não a
+  aula.
 - **A vilã tem motivo e plano** (inveja, dívida, medo de perder o filho, ganância) e é esperta: o plano dela quase dá
   certo. Vilã só malvada, sem razão, é fraca.
 - **Toda virada é plantada.** Antes de cada revelação o público viu pelo menos uma pista (um objeto, um gesto, uma fala
@@ -304,7 +312,8 @@ partes e enchia o tempo com frase de sentimento. Estas regras valem para os dois
   do @novelinhafrute, o marido come as folhas da esposa coentro para ficar forte e vende a "fórmula"; a justiça vem da
   última folha. Não é uma história humana com fantasia de fruta.
 - **Parte 3** fecha usando a pista plantada e termina na vitória concreta ou na cara de choque do antagonista, sem moral
-  da história.
+  da história. **Justiça completa**: tudo o que a protagonista perdeu (dinheiro, casa, nome, dívida) volta ou fica
+  claramente resolvido; nenhuma ponta solta.
 
 ### Frases proibidas
 
@@ -349,13 +358,13 @@ No primeiro sábado com ela, vendi o dobro.
 Dona Pimenta passou pela banca, contou as caixas vazias com o dedo e sorriu.
 SOGRA: E quanto isso rende por mês, hein, querida?
 Eu respondi. Ela anotou num papelzinho e guardou na bolsa.
-Na quarta, o Batata me pediu a chave reserva.
+Na quarta, o Pimentão me pediu a chave reserva.
 MARIDO: É só pra mãe dar uma volta, Chu.
 Eu dei. Eu sempre dava.
 Na sexta, cheguei da colheita às seis. O quintal estava vazio. Só a marca dos pneus na lama.
 Dona Abóbora veio correndo, de chinelo trocado.
 ALIADA: Engataram na caminhonete e saíram pra cidade com pressa!
-Liguei pro Batata. Caixa postal. Liguei de novo. Caixa postal.
+Liguei pro Pimentão. Caixa postal. Liguei de novo. Caixa postal.
 Às oito, ele entrou em casa assobiando. A minha chave reserva estava pendurada no chaveiro da mãe dele.
 Antes que eu abrisse a boca, Dona Pimenta parou na porta e jogou um papel dobrado em cima da mesa.
 SOGRA: Já vendi. E quem assinou o recibo foi você.
@@ -366,7 +375,7 @@ Diálogo (sem narradora):
 ```
 SOGRA (smug): Essa carretinha agora é da minha família, Chuchu!
 CARTELA: UMA SEMANA ANTES
-PROTAGONISTA (proud, breathless): Mil e oitocentos reais, Batata! Um ano de doce de abóbora!
+PROTAGONISTA (proud, breathless): Mil e oitocentos reais, Pimentão! Um ano de doce de abóbora!
 MARIDO (distracted): Bonita. Cabe a feira toda aí?
 PROTAGONISTA (excited): Cabe! Chega de três viagens nas costas.
 CARTELA: SÁBADO, NA FEIRA
@@ -375,13 +384,13 @@ PROTAGONISTA (wary): Por que a senhora quer saber?
 SOGRA (writing on a note): Curiosidade de sogra. Só curiosidade.
 CARTELA: QUARTA À NOITE
 MARIDO (casual): Chu, me empresta a chave reserva? A mãe quer dar uma volta.
-PROTAGONISTA (hesitant): Só uma volta, Batata.
+PROTAGONISTA (hesitant): Só uma volta, Pimentão.
 MARIDO (kissing her forehead): Só uma volta.
 CARTELA: SEXTA, SEIS DA TARDE
 ALIADA (running, out of breath): Chuchu! Engataram sua carretinha na caminhonete!
 PROTAGONISTA (panicked): Quem engatou?
 ALIADA (worried): A sua sogra. Saiu pra cidade cantando pneu.
-PROTAGONISTA (on the phone, shaky): Batata, atende... atende!
+PROTAGONISTA (on the phone, shaky): Pimentão, atende... atende!
 PROTAGONISTA (whispering): Caixa postal. De novo.
 MARIDO (whistling, entering): Chegou cedo hoje, amor?
 PROTAGONISTA (cold): Cadê a minha carretinha?

@@ -22,12 +22,11 @@ import unicodedata
 from gerar_roteiro import (
     ARQUETIPOS, BIBLE, CTA, MAX_FALAS, MAX_FALAS_PARTE, MAX_PALAVRAS_DIALOGO, MAX_PALAVRAS_FALA, MIN_FALAS,
     MIN_FALAS_PARTE, MIN_PALAVRAS_DIALOGO, ALVO_MAX, ALVO_MIN, TENTATIVAS_API, TOTAL_PARTES, ErroGeracao,
-    bloco_historico, bloco_inspiracao, contar_palavras, erro_transitorio, gerar_com_gemini, montar_prompt,
-    montar_prompt_dialogo, objeto, regra_nomes, secao_bible, secao_fichas,
+    bloco_historico, bloco_inspiracao, erro_transitorio, montar_prompt, montar_prompt_dialogo, nomes_citados, objeto,
+    regra_nomes, secao_bible, secao_fichas,
 )
 
 MODELO_ESCRITA_PADRAO = "gemini-pro-latest"
-MIN_FIDELIDADE = 0.9   # conversão tem de manter o texto aprovado (proporção de palavras iguais, na ordem)
 ANUNCIO = re.compile(r"\b(vai|vou|vamos|irá|iria)\s+\w+", re.I)   # gancho final que anuncia em vez de revelar
 
 
@@ -139,7 +138,8 @@ bíblia; o "Exemplo de ritmo" mostra o nível esperado (não copie fatos, objeto
 
 {regras_formato(formato, cta)}
 
-Use as fichas da seção "{secao_fichas(tema)}" (os papéis) e os nomes do esqueleto. Cada parte cumpre a "virada", mostra
+Use as fichas da seção "{secao_fichas(tema)}" (os papéis) e EXATAMENTE os nomes do esqueleto (apelido só se for
+um pedaço do nome, como "Chu" para Chuchu); nenhum nome do exemplo de ritmo. Cada parte cumpre a "virada", mostra
 a "pista_plantada" sem explicar e fecha no "gancho_final". Nenhuma frase de sentimento genérico: mostre com ação,
 objeto, número e silêncio. Responda SÓ com o texto, neste formato:
 ### PARTE 1
@@ -170,8 +170,10 @@ def prompt_revisao(texto: str, esqueleto: dict, formato: str, tema: str, cta: st
 === FIM DO ROTEIRO ===
 
 Na crítica, aponte por parte, com a frase exata: frase de sentimento ou clichê; trecho que resume em vez de encenar;
-falta de número ou de detalhe concreto; virada sem pista plantada; gancho final que anuncia em vez de revelar; vilã
-sem motivo; fala sem personalidade; trecho que não avança a história; parte fora do tamanho. Depois reescreva
+falta de número ou de detalhe concreto; jargão (empresa, banco, lei, máquina) ou frase com mais de um detalhe; trecho
+difícil de entender ouvindo uma vez; cena centrada em processo em vez de pessoas; virada sem pista plantada; gancho
+final que anuncia em vez de revelar; vilã sem motivo; fala sem personalidade; trecho que não avança a história; ponta
+solta na justiça (algo que a protagonista perdeu e não volta); parte fora do tamanho. Depois reescreva
 corrigindo TUDO, mantendo os fatos do esqueleto, os papéis, o formato de linhas e o tamanho de cada parte.
 Responda neste formato:
 ### CRÍTICA
@@ -270,6 +272,19 @@ def falado(parte: dict) -> str:
                      for s in parte["segmentos"] if s["tipo"] not in ("cta", "pergunta", "fechamento"))
 
 
+def nomes_fora_do_elenco(esqueleto: dict, falado_por_parte: dict[int, str]) -> list[str]:
+    """Nome próprio no texto que não é do elenco do esqueleto (ex.: o "Batata" do exemplo de ritmo vazou no diálogo de
+    2026-10-26). Apelido que é pedaço do nome ("Chu" de Chuchu) passa."""
+    elenco = {sem_acento(t) for p in esqueleto.get("personagens", []) for t in re.findall(r"\w+", p["nome"])}
+    avisos = []
+    for n, texto in falado_por_parte.items():
+        estranhos = {nome for nome in nomes_citados(texto)
+                     if not any(e.startswith(sem_acento(nome)) or sem_acento(nome).startswith(e) for e in elenco)}
+        if estranhos:
+            avisos.append(f"Parte {n}: nome fora do elenco do esqueleto: {', '.join(sorted(estranhos))}")
+    return avisos
+
+
 def avisos_de_escrita(roteiro: dict, bible: str, falado_por_parte: dict[int, str]) -> list[str]:
     """Frase proibida (clichê de sentimento) e gancho final que anuncia em vez de revelar."""
     avisos, proibidas = [], ler_proibidas(bible)
@@ -288,4 +303,8 @@ def avisos_de_escrita(roteiro: dict, bible: str, falado_por_parte: dict[int, str
             gancho, quem = (p["cenas"][-1]["fala"], p["cenas"][-1]["falante"]) if p.get("cenas") else ("", "")
         if quem == "protagonista" and ANUNCIO.search(gancho) and "?" not in gancho:
             avisos.append(f"Parte {p['numero']}: gancho final anuncia em vez de revelar -> {gancho[:70]}")
+        elif quem == "protagonista" and "?" not in gancho:
+            # bíblia: gancho final é um fato novo, de preferência dito por outro personagem
+            avisos.append(f"Parte {p['numero']}: gancho final na voz da protagonista; confira se é fato novo -> "
+                          f"{gancho[:70]}")
     return avisos
