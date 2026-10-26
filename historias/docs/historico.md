@@ -24,6 +24,13 @@ Decisões vigentes e armadilhas ficam no `CLAUDE.md`; comandos no `README.md`.
   em dinheiro; característica da fruta sentida, não explicada; confissão com resistência; criança só mencionada (o
   Segredo do Opus pôs "baby" em 10 imagens). Avisos novos no código para as 5 primeiras (nos 6 roteiros do A/B pegaram
   o que o Fable apontou).
+- **Histórias anteriores apagadas** a pedido do dono (Mac `output/`, Drive `historias/` e `validacao/`; lixeira do Drive
+  por 30 dias): Dona Pimenta (nunca postada), Falso Fogo da Biquinho e Leite do Chuchu. Ficam `roteiros_teste/`,
+  `validacao/vozes_amostras/` e `validacao/teste_lipsync/`. Recomeço com o roteiro do Opus 5.5.
+- **Primeiro roteiro com as regras novas**: "O Chuchuzeiro do Meu Pai" (herança, diálogo, frutas), escrita no Opus 5.5
+  (~81 mil tokens de saída, US$ 2,02 se fosse API; ~15 min), conversão no `gemini-3.8-flash`. 21 / 21 / 22 falas,
+  149 / 150 / 150 palavras; nenhum aviso de escrita (cartela, rebobinar, emoção, dinheiro: 2 valores); 2 avisos de
+  imagem (prompt cita o marido sem a ficha). Drive: `historias/2026-10-26-o-chuchuzeiro-do-meu-pai/` (só roteiro).
 
 ## 2026-10-26 — roteiro em etapas
 

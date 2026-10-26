@@ -86,11 +86,11 @@ Postagem nas plataformas é **manual** por decisão do dono (TikTok exige audito
 
 ## Próximos passos (em ordem)
 
-A primeira história oficial é `2026-10-25-a-vergonha-de-dona-pimenta` (narração com falas, frutas 3D, modo tudo). Todas as anteriores foram apagadas em 2026-10-25 (Mac, `historias/` e `validacao/` do Drive).
+Todas as histórias foram apagadas de novo em 2026-10-26 (Mac, `historias/` e `validacao/` do Drive), inclusive a Dona Pimenta, que não chegou a ser postada. A primeira oficial passa a ser a primeira feita com o roteiro do Claude Opus 5.5 (só diálogo, frutas 3D).
 
-1. Dono assiste às duas versões da Dona Pimenta em `validacao/` (`-VOZES-tudo` e `-V2-diagnostico`), escolhe uma e troca o título (ecoa o da referência) antes de postar.
-2. Postar a Dona Pimenta (CTA A, rótulo IA; Partes 1 e 2 no mesmo dia, Parte 3 no dia seguinte; pergunta no comentário fixado) e anotar views, retenção, % até o fim e comentários por parte, antes de escalar a produção.
-3. Dono decide o padrão de produção da animação (híbrido \~US$ 0,73 ou tudo \~US$ 1,31–1,65 por história, WaveSpeed; a Dona Pimenta no modo tudo custou US$ 1,49).
+1. Dono lê o roteiro novo, aprova, e a esteira segue: voz → imagens → animar → vídeo (custo pago só com o aval dele); validação em `validacao/`.
+2. Postar a primeira história oficial (rótulo IA; Partes 1 e 2 no mesmo dia, Parte 3 no dia seguinte; pergunta no comentário fixado) e anotar views, retenção, % até o fim e comentários por parte, antes de escalar a produção.
+3. Dono decide o padrão de produção da animação (híbrido \~US$ 0,73 ou tudo \~US$ 1,31–1,69 por história, WaveSpeed; o Falso Fogo da Biquinho em diálogo, modo tudo, custou US$ 1,69 em clipes).
 4. Próxima história já com o elenco frutas por família (referências refeitas em 2026-10-25) e conferir com `gerar_imagens.py --conferir`.
 5. Migrar o elenco humano para 3D: apagar `assets/personagens/*.jpg` (não a subpasta `frutas/`), rodar `--referencias` (~US$ 0,27, pede confirmação), revisar os 8 retratos (assinaturas de cor preservadas? rostos distintos? nada parecido com personagem de estúdio?), gerar 1 história nova e assistir no celular. Comandos na seção de imagens do `README.md`.
 6. Cauda silenciosa (< 61 s): mostrar a pergunta de engajamento na tela em vez de imagem parada.
