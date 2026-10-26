@@ -274,6 +274,122 @@ Cada história tem 3 partes. Parte 1 e 2 são postadas no mesmo dia; Parte 3 no 
 
 Palavras por parte: 170 a 230, contando CTA e pergunta final, que também são narrados (voz Francisca medida a ~2,8 palavras/segundo: 170–230 palavras ≈ 61–82s).
 
+## Regras de escrita
+
+Diagnóstico de 2026-10-26 (Dona Pimenta x referências transcritas no acervo): o roteiro esticava uma virada só por 3
+partes e enchia o tempo com frase de sentimento. Estas regras valem para os dois formatos e são a régua da revisão.
+
+- **Cada parte é uma mini-história com a própria virada**: um fato novo que muda o que a protagonista (e o público)
+  achava que estava acontecendo. Três partes = pelo menos três viradas. Nunca encher tempo com sentimento.
+- **Mostrar, não dizer.** A emoção vem de ação física, objeto, detalhe ou silêncio ("Liguei pro Batata. Caixa postal.
+  Liguei de novo. Caixa postal."), nunca de nomear o sentimento ("meu coração se partiu"). Ver "Frases proibidas".
+- **Concreto e com número.** Valor em reais, hora, dia, prazo, lugar, objeto ("Mil e oitocentos reais", "Na sexta, às
+  seis", "três viagens por sábado"). O público precisa saber, na Parte 1, o que a protagonista perde se perder.
+- **A vilã tem motivo e plano** (inveja, dívida, medo de perder o filho, ganância) e é esperta: o plano dela quase dá
+  certo. Vilã só malvada, sem razão, é fraca.
+- **Toda virada é plantada.** Antes de cada revelação o público viu pelo menos uma pista (um objeto, um gesto, uma fala
+  estranha) que só faz sentido depois. Revelação que aparece do nada (ex.: "ele está desempregado" só na Parte 3) é
+  proibida.
+- **Gancho final (Partes 1 e 2) é um fato novo**, dito de preferência por outro personagem, que piora tudo ou vira o
+  jogo ("Já vendi. E quem assinou o recibo foi você."). Nunca anunciar o que vai acontecer ("ela vai pagar caro",
+  "eu ia mostrar quem manda").
+- **Prova e justiça criativas**: a prova nasce de algo plantado na história. Nada de "pasta de documentos" ou
+  "extratos guardados em segredo" aparecendo na hora certa.
+- **Ritmo de série**: frases de 3 a 12 palavras; repetição dramática; tempo marcado ("Na quarta, ..."); cada frase
+  traz informação nova. Cena é um momento encenado (quem, onde, o que faz, o que diz), não resumo de dias.
+- **Falas com personalidade**: cada personagem fala de um jeito (a vilã com ironia e "querida"; o marido com desculpa
+  e diminutivo). Toda fala carrega conflito ou informação; nada de "oi, tudo bem".
+- **Tema frutas: a premissa usa a natureza da fruta ou do legume** (folha que cresce de novo, pimenta que arde, cebola
+  que faz chorar, milho que estoura, abóbora que vira doce, coco que é duro por fora). Referência: no vídeo de 236 s
+  do @novelinhafrute, o marido come as folhas da esposa coentro para ficar forte e vende a "fórmula"; a justiça vem da
+  última folha. Não é uma história humana com fantasia de fruta.
+- **Parte 3** fecha usando a pista plantada e termina na vitória concreta ou na cara de choque do antagonista, sem moral
+  da história.
+
+### Frases proibidas
+
+Clichês de sentimento que o roteiro não usa (o código avisa quando aparecem; um por linha, comparação sem acento e
+sem maiúsculas):
+
+- peso da traicao
+- machucava fundo
+- machucou fundo
+- nao tinha limites
+- acendeu uma brasa
+- sem do
+- o chao sumiu
+- coracao se partiu
+- coracao partido
+- lagrimas escorriam
+- sangue ferveu
+- engoli o choro
+- no na garganta
+- frio na espinha
+- faca no peito
+- mal sabia
+- naquele momento eu soube
+- tudo mudou
+- a gota d'agua
+- a maior vergonha da vida
+- sem acreditar no que via
+- meu mundo desabou
+
+### Exemplo de ritmo (não reutilize fatos, objetos, nomes ou falas)
+
+Mesma Parte 1 nos dois formatos, só para mostrar o ritmo e as regras acima (199 palavras na narração; 21 falas no
+diálogo).
+
+Narração com falas:
+
+```
+SOGRA: Essa carretinha agora é da minha família, Chuchu!
+Mil e oitocentos reais. Um ano inteiro vendendo doce de abóbora na feira, moeda por moeda.
+A carretinha era o meu emprego. Antes dela, eu carregava as caixas nas costas, três viagens por sábado.
+No primeiro sábado com ela, vendi o dobro.
+Dona Pimenta passou pela banca, contou as caixas vazias com o dedo e sorriu.
+SOGRA: E quanto isso rende por mês, hein, querida?
+Eu respondi. Ela anotou num papelzinho e guardou na bolsa.
+Na quarta, o Batata me pediu a chave reserva.
+MARIDO: É só pra mãe dar uma volta, Chu.
+Eu dei. Eu sempre dava.
+Na sexta, cheguei da colheita às seis. O quintal estava vazio. Só a marca dos pneus na lama.
+Dona Abóbora veio correndo, de chinelo trocado.
+ALIADA: Engataram na caminhonete e saíram pra cidade com pressa!
+Liguei pro Batata. Caixa postal. Liguei de novo. Caixa postal.
+Às oito, ele entrou em casa assobiando. A minha chave reserva estava pendurada no chaveiro da mãe dele.
+Antes que eu abrisse a boca, Dona Pimenta parou na porta e jogou um papel dobrado em cima da mesa.
+SOGRA: Já vendi. E quem assinou o recibo foi você.
+```
+
+Diálogo (sem narradora):
+
+```
+SOGRA (smug): Essa carretinha agora é da minha família, Chuchu!
+CARTELA: UMA SEMANA ANTES
+PROTAGONISTA (proud, breathless): Mil e oitocentos reais, Batata! Um ano de doce de abóbora!
+MARIDO (distracted): Bonita. Cabe a feira toda aí?
+PROTAGONISTA (excited): Cabe! Chega de três viagens nas costas.
+CARTELA: SÁBADO, NA FEIRA
+SOGRA (fake sweet): Vendeu tudo, querida? Quanto rende isso por mês?
+PROTAGONISTA (wary): Por que a senhora quer saber?
+SOGRA (writing on a note): Curiosidade de sogra. Só curiosidade.
+CARTELA: QUARTA À NOITE
+MARIDO (casual): Chu, me empresta a chave reserva? A mãe quer dar uma volta.
+PROTAGONISTA (hesitant): Só uma volta, Batata.
+MARIDO (kissing her forehead): Só uma volta.
+CARTELA: SEXTA, SEIS DA TARDE
+ALIADA (running, out of breath): Chuchu! Engataram sua carretinha na caminhonete!
+PROTAGONISTA (panicked): Quem engatou?
+ALIADA (worried): A sua sogra. Saiu pra cidade cantando pneu.
+PROTAGONISTA (on the phone, shaky): Batata, atende... atende!
+PROTAGONISTA (whispering): Caixa postal. De novo.
+MARIDO (whistling, entering): Chegou cedo hoje, amor?
+PROTAGONISTA (cold): Cadê a minha carretinha?
+MARIDO (avoiding her eyes): Pergunta pra minha mãe.
+SOGRA (tossing a paper on the table): Já vendi, querida. Tá tudo assinado.
+PROTAGONISTA (reading, horrified): Essa assinatura... é a minha?
+```
+
 ## Regras de hook (primeiros 3 segundos)
 
 - Nunca começar com "Oi, gente" ou apresentação.

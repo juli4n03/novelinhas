@@ -54,6 +54,7 @@ MIN_SEGUNDOS, MAX_SEGUNDOS = 60, 90
 PALAVRAS_POR_SEGUNDO = 2.6
 MAX_PALAVRAS_HOOK = 9     # bíblia: hook com até 9 palavras (~3s)
 MAX_SEGUNDOS_HOOK = 3.8
+MIN_FIDELIDADE_CONVERSAO = 0.9   # roteiro em etapas: a conversão para JSON não pode reescrever o texto aprovado
 MAX_PALAVRAS_PERGUNTA_TELA = 6   # bíblia: pergunta do hook no alto da tela   # tolerância na voz real: hooks de 9 palavras mediram 3,5-3,6s (com o silêncio do fim do trecho)
 # O código acrescenta só o CTA curto depois do cliffhanger; o modelo escreve o resto.
 RESERVA_CTA = 4   # final enxuto: só "Parte 2 no perfil." depois do cliffhanger
@@ -1087,6 +1088,39 @@ def resegmentar(pasta: Path) -> int:
     return 0
 
 
+def gerar_em_etapas(args, modelo: str, anteriores: list[dict], fichas: dict[str, str], justicas: list[str],
+                    estilo_cena: str, esquema: dict, inspiracao: str) -> tuple[dict, dict]:
+    """Esqueleto -> texto -> revisão (modelo de escrita) -> conversão para o JSON da esteira (modelo rápido)."""
+    import roteiro_etapas as re_
+
+    escrita = args.modelo_escrita or os.environ.get("GEMINI_MODEL_ESCRITA", re_.MODELO_ESCRITA_PADRAO)
+    print(f"Roteiro em etapas ({args.formato}, tema {args.tema}): escrita {escrita}, conversão {modelo}")
+    if args.esqueleto:
+        esqueleto = json.loads(args.esqueleto.read_text(encoding="utf-8"))
+        print(f"  1/4 esqueleto reaproveitado de {args.esqueleto.parent.parent.name}")
+    else:
+        print("  1/4 esqueleto...", flush=True)
+        esqueleto = gerar_com_gemini(re_.prompt_esqueleto(args.arquetipo, args.tema, anteriores, inspiracao), escrita,
+                                     re_.esquema_esqueleto(list(fichas), justicas))
+    print(f"      {esqueleto['titulo']}: {esqueleto['premissa']}")
+    print("  2/4 texto...", flush=True)
+    texto_v1 = re_.gerar_texto(re_.prompt_texto(esqueleto, args.formato, args.tema, args.cta), escrita)
+    print("  3/4 revisão...", flush=True)
+    revisao = re_.gerar_texto(re_.prompt_revisao(texto_v1, esqueleto, args.formato, args.tema, args.cta), escrita)
+    critica, texto = re_.texto_revisado(revisao)
+    if len(re_.separar_partes(texto)) != TOTAL_PARTES:
+        print("      AVISO: a revisão não devolveu as 3 partes; segue com o primeiro texto")
+        texto = texto_v1
+    print("  4/4 conversão para o formato da esteira...", flush=True)
+    prompt = re_.prompt_conversao(texto, esqueleto, args.formato, args.tema, args.cta, args.arquetipo, anteriores,
+                                  estilo_cena)
+    roteiro = gerar_com_gemini(prompt, modelo, esquema)
+    roteiro["modelo_escrita"] = escrita
+    roteiro["esqueleto"] = esqueleto
+    return roteiro, {"esqueleto.json": esqueleto, "texto_v1.md": texto_v1, "revisao.md": critica,
+                     "texto_final.md": texto}
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--arquetipo", choices=ARQUETIPOS, required=False)
@@ -1096,6 +1130,12 @@ def main() -> int:
     ap.add_argument("--modelo", default=None, help="padrão: GEMINI_MODEL do .env ou gemini-3.8-flash")
     ap.add_argument("--inspiracao", type=Path, default=None,
                     help="arquivo .md com a estrutura de um vídeo de referência (batidas, não fatos)")
+    ap.add_argument("--direto", action="store_true",
+                    help="gera num prompt só, como antes de 2026-10-26 (sem esqueleto, texto e revisão)")
+    ap.add_argument("--modelo-escrita", default=None,
+                    help="modelo das etapas de escrita (padrão: GEMINI_MODEL_ESCRITA do .env ou gemini-pro-latest)")
+    ap.add_argument("--esqueleto", type=Path, default=None,
+                    help="reaproveita o esqueleto de outra história (roteiro_etapas/esqueleto.json), ex.: comparar formatos")
     ap.add_argument("--dry-run", action="store_true", help="não chama a API; usa um roteiro de exemplo")
     ap.add_argument("--resegmentar", type=Path, metavar="PASTA",
                     help="não gera: refaz os segmentos de um roteiro existente pelas regras atuais (ex.: final enxuto)")
@@ -1118,6 +1158,7 @@ def main() -> int:
     estilo_cena = estilos["cena"]
     dialogo = args.formato == "dialogo"
 
+    etapas = {}
     if args.dry_run:
         roteiro = (exemplo_dry_run_dialogo(args.arquetipo, fichas, estilo_cena) if dialogo
                    else exemplo_dry_run(args.arquetipo, fichas, estilo_cena))
@@ -1127,15 +1168,17 @@ def main() -> int:
             print("Falta GEMINI_API_KEY no .env (veja .env.example).", file=sys.stderr)
             return 1
         from google.genai import errors
-        print(f"Gerando com {modelo} ({args.formato}, tema {args.tema}, "
-              f"{len(anteriores)} histórias anteriores no contexto)...")
-        if dialogo:
-            prompt, esquema = montar_prompt_dialogo(args.arquetipo, anteriores, args.tema, estilo_cena), montar_esquema_dialogo(list(fichas), justicas)
-        else:
-            prompt = montar_prompt(args.arquetipo, args.cta, anteriores, estilo_cena, args.tema, inspiracao)
-            esquema = montar_esquema(list(fichas), justicas)
+        esquema = montar_esquema_dialogo(list(fichas), justicas) if dialogo else montar_esquema(list(fichas), justicas)
         try:
-            roteiro = gerar_com_gemini(prompt, modelo, esquema)
+            if args.direto:
+                print(f"Gerando com {modelo} num prompt só ({args.formato}, tema {args.tema}, "
+                      f"{len(anteriores)} histórias anteriores no contexto)...")
+                prompt = (montar_prompt_dialogo(args.arquetipo, anteriores, args.tema, estilo_cena) if dialogo
+                          else montar_prompt(args.arquetipo, args.cta, anteriores, estilo_cena, args.tema, inspiracao))
+                roteiro = gerar_com_gemini(prompt, modelo, esquema)
+            else:
+                roteiro, etapas = gerar_em_etapas(args, modelo, anteriores, fichas, justicas, estilo_cena, esquema,
+                                                  inspiracao)
         except errors.APIError as e:
             print(f"Erro da API ({e.code} {e.status}): {e.message}", file=sys.stderr)
             return 1
@@ -1164,6 +1207,14 @@ def main() -> int:
         p["segmentos"] = montar_segmentos_dialogo(p) if dialogo else montar_segmentos(p, args.cta, total)
     avisos += validar_dialogo(roteiro) if dialogo else validar(roteiro) + validar_falas(roteiro, ler_vozes(bible))
     avisos += validar_regras(roteiro, fichas, anteriores, estilo_cena)
+    from roteiro_etapas import avisos_de_escrita, falado, fidelidade, separar_partes
+    avisos += avisos_de_escrita(roteiro, bible, {p["numero"]: falado(p) for p in roteiro["partes"]})
+    if etapas.get("texto_final.md"):
+        aprovado = separar_partes(etapas["texto_final.md"])
+        for p in roteiro["partes"]:
+            f = fidelidade(aprovado.get(p["numero"], []), falado(p))
+            if f < MIN_FIDELIDADE_CONVERSAO:
+                avisos.append(f"Parte {p['numero']}: a conversão mudou o texto aprovado ({f:.0%} igual)")
     avisos_sim, resumo_sim = comparar_com_anteriores(roteiro, anteriores)
     avisos += avisos_sim
     roteiro["avisos"] = avisos
@@ -1172,6 +1223,12 @@ def main() -> int:
     pasta.mkdir(parents=True)
 
     (pasta / "roteiro.json").write_text(json.dumps(roteiro, ensure_ascii=False, indent=2), encoding="utf-8")
+    if etapas:   # o raciocínio de cada etapa, para conferir (esqueleto, 1º texto, crítica, texto final)
+        (pasta / "roteiro_etapas").mkdir()
+        for nome, conteudo in etapas.items():
+            (pasta / "roteiro_etapas" / nome).write_text(
+                conteudo if isinstance(conteudo, str) else json.dumps(conteudo, ensure_ascii=False, indent=2),
+                encoding="utf-8")
     for p in roteiro["partes"]:
         (pasta / f"parte_{p['numero']}.txt").write_text(montar_narracao(p), encoding="utf-8")
 
