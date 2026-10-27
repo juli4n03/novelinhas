@@ -232,10 +232,16 @@ Vale quando o formato é `dialogo` e substitui, nesse formato, as regras de narr
   para o vai e volta de plano e contraplano). Troca de fala = troca de imagem: é o que dá o ritmo de 2 a 4 segundos.
 - 16 a 22 falas por parte, cada fala com 4 a 12 palavras (110 a 150 palavras por parte). A voz com emoção
   fala devagar (~1,5 palavra/s medido): 130 palavras dão ~75s. Falas curtas, coloquiais, com interrupções e reações.
-- A primeira fala de cada parte é o hook: a frase mais chocante, no meio do conflito ("Você vendeu a casa do meu pai?!").
-- Cada fala tem a emoção de entrega em inglês curto ("mocking, condescending", "crying, voice breaking", "whispering urgently").
+- A primeira linha de cada parte é uma fala, nunca cartela: é o hook, a frase mais chocante, no meio do conflito
+  ("Você vendeu a casa do meu pai?!"). A Parte 1 segue em frente a partir dali: nada de abrir no fim e voltar com
+  "UMA HORA ANTES" (quem ouve uma vez se perde no rebobinar; avaliação de 2026-10-26).
+- Cada fala tem a emoção de entrega em inglês curto, só como a voz soa, até 4 palavras ("mocking, condescending",
+  "crying, voice breaking", "whispering urgently"). Nada de ação, gesto ou cenário no parêntese ("slapping a paper on
+  the table", "holding bottle" estão errados): a voz não interpreta isso; a ação fica para a imagem.
   O texto pode ter, em inglês e com moderação, `<sigh>`, `<gasp>`, `<laugh>`, `<short pause>`.
-- Passagem de tempo: em vez de narrar, uma cartela antes da fala ("3 SEMANAS DEPOIS", "NAQUELA NOITE").
+- Cartela só marca tempo ou lugar ("3 SEMANAS DEPOIS", "NAQUELA NOITE", "NA FEIRA"), nunca ação ("SOGRA ENTRA NA
+  COZINHA", "ELAS COMEM O DOCE" são narradora disfarçada), e nunca duas seguidas.
+- Conte as falas antes de entregar: menos de 16 ou mais de 22 numa parte é erro, não detalhe.
 - O espectador entende tudo pelas falas: quem é quem, o que está em jogo e a virada. Nada de personagem explicando o óbvio.
 - Partes 1 e 2 terminam na fala do pior momento; o CTA não é falado, vai na cartela final ("CONTINUA... PARTE 2 NO PERFIL").
 - Parte 3 termina na vitória da protagonista ou no choque do antagonista; nada de moral da história.
@@ -273,6 +279,135 @@ Toda história usa um tipo principal, diferente do tipo das 2 histórias anterio
 Cada história tem 3 partes. Parte 1 e 2 são postadas no mesmo dia; Parte 3 no dia seguinte.
 
 Palavras por parte: 170 a 230, contando CTA e pergunta final, que também são narrados (voz Francisca medida a ~2,8 palavras/segundo: 170–230 palavras ≈ 61–82s).
+
+## Regras de escrita
+
+Diagnóstico de 2026-10-26 (Dona Pimenta x referências transcritas no acervo): o roteiro esticava uma virada só por 3
+partes e enchia o tempo com frase de sentimento. Estas regras valem para os dois formatos e são a régua da revisão.
+
+- **Cada parte é uma mini-história com a própria virada**: um fato novo que muda o que a protagonista (e o público)
+  achava que estava acontecendo. Três partes = pelo menos três viradas. Nunca encher tempo com sentimento.
+- **Mostrar, não dizer.** A emoção vem de ação física, objeto, detalhe ou silêncio ("Liguei pro Pimentão. Caixa postal.
+  Liguei de novo. Caixa postal."), nunca de nomear o sentimento ("meu coração se partiu"). Ver "Frases proibidas".
+- **Concreto e com número.** Valor em reais, hora, dia, prazo, lugar, objeto ("Mil e oitocentos reais", "Na sexta, às
+  seis", "três viagens por sábado"). O público precisa saber, na Parte 1, o que a protagonista perde se perder.
+  **No máximo dois valores em dinheiro na história inteira**, sempre ditos com o mesmo número: quem ouve uma vez não
+  guarda cento e vinte mil, oitenta mil, trinta mil e dois mil e duzentos.
+- **Claro ao ouvir uma vez.** Palavras do dia a dia de uma família simples; nada de jargão de empresa, banco, lei ou
+  máquina (patente, CNPJ, hipoteca, contrato de exclusividade, inspeção, rotor). No máximo UM detalhe por frase: "Ela
+  mastigava chiclete sentada na minha mesa" é bom; "mastigava chiclete de uva sentada na minha mesa suja" é demais.
+  Quem assiste entende quem quer o quê sem voltar o vídeo. Teste de 2026-10-26 ("O Leite do Chuchu"): estrutura boa,
+  mas jargão e detalhe demais deixaram a história difícil de seguir.
+- **Conflito entre pessoas, não processo.** O centro de cada cena é alguém fazendo algo contra alguém (tomar, mentir,
+  humilhar, expulsar, confessar), não química, máquina ou burocracia. A característica da fruta é o gatilho, não a
+  aula: aparece no que o personagem sente ou faz ("Ai! Essa tampa arde. Deve ser o tempero."), nunca explicada em voz
+  alta ("pimentão doce desmaia com pimenta forte", "o chuchu sugou o veneno").
+- **Confissão com resistência**: quem é pego nega ou desconversa ao menos uma vez antes de ceder. Confessar na
+  primeira pergunta (ou gritar o próprio motivo: "Eu devo oitenta mil de aposta!") é fraco.
+- **Criança ou bebê só mencionado**: pode existir na história (gravidez, filho), mas nunca está presente na cena nem
+  aparece em imagem (ver "O que NUNCA fazer"); a cena mostra os adultos ou um objeto (sapatinho, berço vazio, exame).
+- **A vilã tem motivo e plano** (inveja, dívida, medo de perder o filho, ganância) e é esperta: o plano dela quase dá
+  certo. Vilã só malvada, sem razão, é fraca.
+- **Toda virada é plantada.** Antes de cada revelação o público viu pelo menos uma pista (um objeto, um gesto, uma fala
+  estranha) que só faz sentido depois. Revelação que aparece do nada (ex.: "ele está desempregado" só na Parte 3) é
+  proibida.
+- **Gancho final (Partes 1 e 2) é um fato novo**, dito de preferência por outro personagem, que piora tudo ou vira o
+  jogo ("Já vendi. E quem assinou o recibo foi você."). Nunca anunciar o que vai acontecer ("ela vai pagar caro",
+  "eu ia mostrar quem manda").
+- **Prova e justiça criativas**: a prova nasce de algo plantado na história. Nada de "pasta de documentos" ou
+  "extratos guardados em segredo" aparecendo na hora certa.
+- **Ritmo de série**: frases de 3 a 12 palavras; repetição dramática; tempo marcado ("Na quarta, ..."); cada frase
+  traz informação nova. Cena é um momento encenado (quem, onde, o que faz, o que diz), não resumo de dias.
+- **Falas com personalidade**: cada personagem fala de um jeito (a vilã com ironia e "querida"; o marido com desculpa
+  e diminutivo). Toda fala carrega conflito ou informação; nada de "oi, tudo bem".
+- **Tema frutas: a premissa usa a natureza da fruta ou do legume** (folha que cresce de novo, pimenta que arde, cebola
+  que faz chorar, milho que estoura, abóbora que vira doce, coco que é duro por fora). Referência: no vídeo de 236 s
+  do @novelinhafrute, o marido come as folhas da esposa coentro para ficar forte e vende a "fórmula"; a justiça vem da
+  última folha. Não é uma história humana com fantasia de fruta.
+- **Parte 3** fecha usando a pista plantada e termina na vitória concreta ou na cara de choque do antagonista, sem moral
+  da história. **Justiça completa**: tudo o que a protagonista perdeu (dinheiro, casa, nome, dívida) volta ou fica
+  claramente resolvido; nenhuma ponta solta.
+
+### Frases proibidas
+
+Clichês de sentimento que o roteiro não usa (o código avisa quando aparecem; um por linha, comparação sem acento e
+sem maiúsculas):
+
+- peso da traicao
+- machucava fundo
+- machucou fundo
+- nao tinha limites
+- acendeu uma brasa
+- sem do
+- o chao sumiu
+- coracao se partiu
+- coracao partido
+- lagrimas escorriam
+- sangue ferveu
+- engoli o choro
+- no na garganta
+- frio na espinha
+- faca no peito
+- mal sabia
+- naquele momento eu soube
+- tudo mudou
+- a gota d'agua
+- a maior vergonha da vida
+- sem acreditar no que via
+- meu mundo desabou
+
+### Exemplo de ritmo (não reutilize fatos, objetos, nomes ou falas)
+
+Mesma Parte 1 nos dois formatos, só para mostrar o ritmo e as regras acima (199 palavras na narração; 19 falas no
+diálogo, que começa no meio do conflito e segue em frente, sem rebobinar).
+
+Narração com falas:
+
+```
+SOGRA: Essa carretinha agora é da minha família, Chuchu!
+Mil e oitocentos reais. Um ano inteiro vendendo doce de abóbora na feira, moeda por moeda.
+A carretinha era o meu emprego. Antes dela, eu carregava as caixas nas costas, três viagens por sábado.
+No primeiro sábado com ela, vendi o dobro.
+Dona Pimenta passou pela banca, contou as caixas vazias com o dedo e sorriu.
+SOGRA: E quanto isso rende por mês, hein, querida?
+Eu respondi. Ela anotou num papelzinho e guardou na bolsa.
+Na quarta, o Pimentão me pediu a chave reserva.
+MARIDO: É só pra mãe dar uma volta, Chu.
+Eu dei. Eu sempre dava.
+Na sexta, cheguei da colheita às seis. O quintal estava vazio. Só a marca dos pneus na lama.
+Dona Abóbora veio correndo, de chinelo trocado.
+ALIADA: Engataram na caminhonete e saíram pra cidade com pressa!
+Liguei pro Pimentão. Caixa postal. Liguei de novo. Caixa postal.
+Às oito, ele entrou em casa assobiando. A minha chave reserva estava pendurada no chaveiro da mãe dele.
+Antes que eu abrisse a boca, Dona Pimenta parou na porta e jogou um papel dobrado em cima da mesa.
+SOGRA: Já vendi. E quem assinou o recibo foi você.
+```
+
+Diálogo (sem narradora):
+
+```
+PROTAGONISTA (panicked): Pimentão, cadê a minha carretinha?!
+MARIDO (mumbling, evasive): A mãe pegou emprestado, Chu.
+PROTAGONISTA (breathless): Mil e oitocentos reais! Um ano de doce de abóbora!
+MARIDO (dismissive): É só uma volta. Ela devolve.
+PROTAGONISTA (shaky, pleading): Atende, Dona Pimenta... atende!
+PROTAGONISTA (whispering): Caixa postal. De novo.
+CARTELA: NO QUINTAL
+ALIADA (out of breath): Chuchu! Engataram na caminhonete e foram pra cidade!
+PROTAGONISTA (wary): A minha sogra nem dirige, Dona Abóbora.
+ALIADA (worried): Tinha um homem de chapéu no volante.
+CARTELA: NAQUELA NOITE
+MARIDO (too casual): Chegou cedo, amor? Janta pronta?
+PROTAGONISTA (cold): Cadê a chave reserva da carretinha?
+MARIDO (hesitant): Tá... com a mãe. Ela pediu.
+PROTAGONISTA (sharp): E você deu, sem me perguntar.
+SOGRA (fake sweet): Boa noite, querida. Vendeu bem no sábado?
+PROTAGONISTA (cold, steady): Cadê a minha carretinha, Dona Pimenta?
+SOGRA (smug): Aquela carretinha agora é da minha família.
+PROTAGONISTA (furious): Eu paguei cada moeda!
+SOGRA (smug, final): Já vendi, querida. E quem assinou foi você.
+PROTAGONISTA (horrified, whispering): Essa assinatura... é a minha?
+```
 
 ## Regras de hook (primeiros 3 segundos)
 
