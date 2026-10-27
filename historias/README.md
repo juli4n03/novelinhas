@@ -203,13 +203,29 @@ python src/montar_video.py --pasta output/<data>-<slug> --clipes clipes_vidu --s
 
 ## O que a etapa 1 entrega e confere
 
+- **Roteiro em etapas** (padrão desde 2026-10-26): esqueleto (segredo, motivo da vilã, uma virada por parte, pistas,
+  justiça) → texto puro → revisão crítica com reescrita, no modelo de escrita (padrão `claude-opus-5-5` pelo
+  `claude -p` da assinatura; reserva `GEMINI_MODEL_ESCRITA`, padrão `gemini-pro-latest`) → conversão para o JSON da
+  esteira no modelo rápido
+  (`GEMINI_MODEL`). A régua é a seção "Regras de escrita" da bíblia. Os textos de cada etapa ficam em
+  `roteiro_etapas/` (`esqueleto.json`, `texto_v1.md`, `revisao.md` = crítica do editor, `texto_final.md`).
+  `--direto` gera num prompt só (como antes); `--esqueleto <pasta>/roteiro_etapas/esqueleto.json` reaproveita um
+  esqueleto (ex.: a mesma história nos dois formatos).
+  O Claude precisa do Claude Code instalado e logado (`claude auth login`) na máquina que roda a esteira; gasta a
+  cota do Max, sem chave de API, ~10–14 min por história. Sem login (ou se a cota acabar no meio), a etapa segue no
+  Gemini com `AVISO`. `--modelo-escrita gemini-pro-latest` (ou `MODELO_ESCRITA` no `.env`) força o Gemini.
+  Avisos de escrita do diálogo: parte que abre com cartela, Parte 1 que rebobina, cartela que narra ação, emoção com
+  gesto e mais de 2 valores em dinheiro na história.
+
 - `roteiro.json`: a história; cada parte tem `segmentos` (hook, cenas, cliffhanger, CTA, pergunta),
   cada um com a `cena` cuja imagem fica na tela enquanto ele é narrado (`0` = imagem própria do hook).
   Voz e montagem usam esse campo. `plano_da_virada` guarda os fatos da história (não é narrado).
 - `parte_N.txt`: a narração final da parte (o que vai para o TTS), já com CTA.
 - Avisos (`AVISO:`, também gravados em `roteiro.json` → `avisos`): palavras e duração estimada fora de
   170–230 / 60–90s, número de cenas, hook fraco, partes faltando, e similaridade com roteiros anteriores
-  de `output/` (premissa, frases reaproveitadas, nome repetido da protagonista).
+  de `output/` (premissa, frases reaproveitadas, nome repetido da protagonista). Escrita: frase proibida (clichê de
+  sentimento, lista na bíblia), gancho final que anuncia ou que fica na voz da protagonista, nome fora do elenco do
+  esqueleto e conversão que mudou o texto aprovado.
 - As histórias anteriores (exceto dry-runs) entram no prompt para o modelo não repetir premissa e nomes.
 - Nunca sobrescreve: mesmo título no mesmo dia vira `<data>-<slug>-2`.
 

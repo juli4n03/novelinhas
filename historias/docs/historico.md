@@ -3,6 +3,66 @@
 O que mudou, por quê e quanto custou. Mais novo primeiro. Datas em horário de Brasília.
 Decisões vigentes e armadilhas ficam no `CLAUDE.md`; comandos no `README.md`.
 
+## 2026-10-26 (noite) — A/B do modelo de escrita: Gemini Pro × Claude Opus 5.5
+
+- **Motor Claude no roteiro em etapas**: `--modelo-escrita claude-opus-5-5` roda esqueleto, texto e revisão no
+  Claude Code sem interface (`claude -p`, esforço `high`) com o login da assinatura Claude Max do dono — sem custo de
+  API, gasta a cota do Max. Pasta vazia, sem ferramentas, sem CLAUDE.md (`CLAUDE_CODE_DISABLE_CLAUDE_MDS`; o `--bare`
+  ignora o CLAUDE.md, mas só aceita chave de API) e sem `ANTHROPIC_API_KEY` no ambiente. Esqueleto por `--json-schema`
+  (o esquema perde o `propertyOrdering` do Gemini). A conversão continua no Gemini Flash.
+- **A/B**: os 3 arquétipos em diálogo/frutas, cada um com `gemini-pro-latest` e `claude-opus-5-5`, mesmo prompt,
+  bíblia, histórico e conversão; todos os 6 sem erro. Opus: 10–14 min por história (Gemini: 3–4 min), 210 mil tokens
+  de saída nas 3 (US$ 5,25 em preço de API, ~US$ 1,75 por história; na assinatura, sem cobrança).
+- Comparação cega (A/B sorteado por história, ordem variada) no Drive: `roteiros_teste/2026-10-26-ab-modelo-de-escrita.md`;
+  chave, avisos e palavras em `…-CHAVE.md`; os 6 roteiros completos com logs em `roteiros_teste/2026-10-26-ab-modelo-de-escrita/`.
+- **Resultado: Opus 5.5 venceu as 3** (Claude Fable 5.1 às cegas, confiança alta nas 3: viradas plantadas e pagas,
+  vilã com motivo, natureza da fruta como prova; o Gemini teve furos de lógica, justiça por acaso e 13–15 falas por
+  parte). Dono aprovou: **Opus 5.5 vira o padrão de escrita**, com reserva automática no Gemini.
+- **Correções da avaliação** (valiam para os dois modelos), na bíblia e nos prompts de texto/revisão/conversão: emoção
+  só de voz (sem gesto); cartela só tempo ou lugar, nunca duas seguidas; 1ª linha de cada parte é fala; Parte 1 sem
+  rebobinar ("UMA HORA ANTES" — o próprio exemplo de ritmo em diálogo fazia isso e foi reescrito); no máximo 2 valores
+  em dinheiro; característica da fruta sentida, não explicada; confissão com resistência; criança só mencionada (o
+  Segredo do Opus pôs "baby" em 10 imagens). Avisos novos no código para as 5 primeiras (nos 6 roteiros do A/B pegaram
+  o que o Fable apontou).
+- **Histórias anteriores apagadas** a pedido do dono (Mac `output/`, Drive `historias/` e `validacao/`; lixeira do Drive
+  por 30 dias): Dona Pimenta (nunca postada), Falso Fogo da Biquinho e Leite do Chuchu. Ficam `roteiros_teste/`,
+  `validacao/vozes_amostras/` e `validacao/teste_lipsync/`. Recomeço com o roteiro do Opus 5.5.
+- **Primeiro roteiro com as regras novas**: "O Chuchuzeiro do Meu Pai" (herança, diálogo, frutas), escrita no Opus 5.5
+  (~81 mil tokens de saída, US$ 2,02 se fosse API; ~15 min), conversão no `gemini-3.8-flash`. 21 / 21 / 22 falas,
+  149 / 150 / 150 palavras; nenhum aviso de escrita (cartela, rebobinar, emoção, dinheiro: 2 valores); 2 avisos de
+  imagem (prompt cita o marido sem a ficha). Drive: `historias/2026-10-26-o-chuchuzeiro-do-meu-pai/`.
+- **Vídeo do Chuchuzeiro** (2026-10-27, dono aprovou o roteiro): correções em `correcoes` ("maninho"; marido nas
+  P3-3/20; prompts das imagens). Voz Gemini TTS: a cota do dia acabou no começo da Parte 2 (retomada às 04:13 pelo
+  cache); depois o servidor derrubou conexões 6 vezes ("Server disconnected", inclusive o upload da checagem de timbre)
+  — fechou com `--sem-checagem` num laço de retomadas. Voz 89,9 / 89,5 / 85,1 s; vídeo 91,9 / 91,5 / 87,1 s,
+  -14,5 a -14,7 LUFS. Imagens: 42 + 8 refeitas (braços do irmão com espinhos fora da referência → "spines only on the
+  head"; humanos no fundo → "nobody else in the scene"; recusa no figurante fora do padrão das fichas) = US$ 1,65.
+  Clipes: 36 = US$ 2,71 (estimativa era ~US$ 1,70: mais cenas com personagem que o Falso Fogo); 3 descartados pela
+  folha de quadros (humano de cabelo preto entrando com a mão: P1-17, P2-13, P3-04). **Total US$ 4,36.** Drive:
+  `historias/…` e `validacao/…-DIALOGO/`.
+
+## 2026-10-26 — roteiro em etapas
+
+- **Lip-sync descartado**: InfiniteTalk video-to-video (WaveSpeed) numa fala da sogra, US$ 0,24; o dono não viu
+  diferença e a correlação boca × voz empatou (+0,35 Vidu × +0,34). Comparação em `validacao/teste_lipsync/`.
+- **Diagnóstico dos roteiros** (dono: "bem fracos"): referências transcritas inteiras (Gemini, pedaços de 60 s; chamadas
+  longas caíam com "Server disconnected"). A Dona Pimenta esticava a única virada da referência original (2:18) por 3
+  partes e enchia com frase de sentimento; revelação sem pista; gancho que anuncia; prompt quase todo de formato. As
+  novelinhas de referência que mais performam são só diálogo; a do @novelinhafrute usa a natureza do legume (as folhas
+  da coentro) como motor da história.
+- Bíblia: "Regras de escrita", "Frases proibidas" e "Exemplo de ritmo" (a Parte 1 da Dona Pimenta reescrita nos dois
+  formatos). Código: `roteiro_etapas.py` (esqueleto → texto → revisão no `gemini-pro-latest`; conversão no Flash),
+  avisos de clichê, gancho que anuncia/narrado, nome fora do elenco e conversão infiel.
+- Testes (free tier): "O Leite do Chuchu" (estrutura boa, mas jargão e processo demais → regras de clareza, conflito entre
+  pessoas e justiça completa); "O Falso Fogo da Biquinho" em narração e, com o mesmo esqueleto, em diálogo (uma 1ª versão
+  em diálogo trouxe o "Batata" do exemplo: aviso de nome e exemplo trocado). Comparação no Drive:
+  `roteiros_teste/2026-10-26-teste-roteiro-em-etapas.md`.
+- **Dono escolheu só diálogo** (vira o padrão). Vídeo de "O Falso Fogo da Biquinho" em diálogo, tudo animado: voz
+  Gemini TTS 64,7 / 65,5 / 62,1 s (checagem acusou possível troca de timbre em 9 falas); 31 imagens + 12 refeitas
+  (humanos na multidão, texto legível, mão humana; multidão só sumiu pedindo a personagem sozinha) = US$ 1,44;
+  23 clipes = US$ 1,69. **Total US$ 3,13.** -13,8 a -14,7 LUFS. Drive: `historias/2026-10-26-o-falso-fogo-da-biquinho/`
+  e `validacao/…-DIALOGO/`.
+
 ## 2026-10-25 (noite) — regras de hook pelo acervo de referências
 
 - Ferramenta `referencias/baixar.py` (PR #13): 4 vídeos no acervo (@novelinhafrute, @storysanimateds,

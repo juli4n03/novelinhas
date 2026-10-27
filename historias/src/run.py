@@ -37,7 +37,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--arquetipo", choices=ARQUETIPOS, help="gera um roteiro novo deste arquétipo")
     ap.add_argument("--cta", choices=CTA, default="A")
-    ap.add_argument("--formato", choices=FORMATOS, default="narracao")
+    ap.add_argument("--formato", choices=FORMATOS, default="dialogo")   # decisão do dono, 2026-10-26
     ap.add_argument("--tema", choices=TEMAS, default="realista")
     ap.add_argument("--pasta", type=Path, help="continua uma história existente (pula o roteiro)")
     ap.add_argument("--ate", choices=ETAPAS, default="video", help="última etapa a rodar")
