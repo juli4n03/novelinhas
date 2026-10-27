@@ -520,7 +520,8 @@ def main() -> int:
     escolhidas = {tuple(int(x) for x in c.split(":")) for c in args.cenas} if args.cenas else None
     prompts = {(p["numero"], i): pr for p in roteiro["partes"] for i, _, pr in imagens_da_parte(p)}
     partes = {p["numero"]: p for p in roteiro["partes"]}
-    fichas = ler_fichas(BIBLE.read_text(encoding="utf-8"), roteiro.get("tema", "realista"))
+    # história plano a plano guarda as fichas do próprio elenco (pode ser um elenco antigo da bíblia)
+    fichas = roteiro.get("fichas_elenco") or ler_fichas(BIBLE.read_text(encoding="utf-8"), roteiro.get("tema", "realista"))
     com_fala = not args.sem_fala
 
     plano, avisos = [], []
@@ -531,7 +532,9 @@ def main() -> int:
             avisos.append(f"Parte {n} cena {i}: sem imagem própria (rode a etapa 2); pulada")
             continue
         destino = pasta / args.saida / f"parte_{n}" / f"cena_{i:02d}.mp4"
-        direcao = direcoes.get(bloco_da_cena(partes[n], i), direcoes["escalada"])
+        # história plano a plano (gerar_planos.py): cada plano traz o próprio movimento; senão, o do bloco (bíblia)
+        movimento = partes[n].get("movimento_hook") if i == 0 else partes[n]["cenas"][i - 1].get("movimento")
+        direcao = movimento or direcoes.get(bloco_da_cena(partes[n], i), direcoes["escalada"])
         falantes = [descricao_curta(fichas[f]) if f in fichas else f
                     for f in falantes_da_cena(partes[n]).get(i, [])]
         plano.append({**item, "imagem": imagem, "destino": destino, "pronto": destino.exists(), "falantes": falantes,

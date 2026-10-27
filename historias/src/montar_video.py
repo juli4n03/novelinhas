@@ -307,13 +307,20 @@ def corte_do_hook(ini: float, fim: float, pausas: list[tuple[float, float]]) -> 
     return max(perto) if perto else limite
 
 
-def planejar(lista: list[dict], rostos_da_cena, segmentos: list[dict]) -> list[dict]:
+def planejar(lista: list[dict], rostos_da_cena, segmentos: list[dict], recortar: bool = True) -> list[dict]:
     """Quebra cada tomada em enquadramentos de 2-4s alternando aberto e close nos rostos (imagem ou clipe).
 
     Troca de falante abre plano novo; os outros cortes caem na pausa entre palavras mais próxima. Trecho com menos
     de MIN_PLANO s não vira plano: junta com o vizinho. O primeiro plano (gancho) corta para o close até CORTE_HOOK s.
     Plano em que começa uma fala é aberto, e a alternância recomeça dele.
+
+    recortar=False (história plano a plano, src/gerar_planos.py): cada tomada já é um plano gerado com o próprio
+    enquadramento; fica inteira e aberta, sem close por recorte.
     """
+    if not recortar:
+        return [{**t, "close": False, "rosto": None,
+                 "dissolve": k > 0 and lista[k - 1]["bloco"] != t["bloco"] and lista[k - 1]["cena"] != t["cena"]}
+                for k, t in enumerate(lista)]
     pausas = pausas_entre_palavras(segmentos)
     trocas = trocas_de_falante(segmentos)
     falas = inicios_de_fala(segmentos)
@@ -544,7 +551,7 @@ def garantir_sfx(ffmpeg: str) -> None:
 def montar_parte(ffmpeg: str, pasta: Path, roteiro_parte: dict, tempos_parte: dict, total_partes: int,
                  rostos: dict, trilhas: dict[str, Path], destino: Path, pasta_clipes: str = "clipes",
                  cores: dict[str, str] | None = None, nomes: dict[str, str] | None = None,
-                 cta: str | None = None) -> list[str]:
+                 cta: str | None = None, recortar: bool = True) -> list[str]:
     n = roteiro_parte["numero"]
     avisos = []
     lista = tomadas(roteiro_parte, tempos_parte)
@@ -560,7 +567,7 @@ def montar_parte(ffmpeg: str, pasta: Path, roteiro_parte: dict, tempos_parte: di
             raise RuntimeError(f"Parte {n}: falta imagens/parte_{n}/cena_{cena:02d} (rode a etapa 2)")
     chave = lambda cena: imgs[cena].relative_to(pasta / "imagens").as_posix()
     animadas = {cena: c for cena in imgs if (c := clipe_da_cena(pasta, n, cena, pasta_clipes))}
-    planos = planejar(lista, lambda cena: rostos.get(chave(cena), []), tempos_parte["segmentos"])
+    planos = planejar(lista, lambda cena: rostos.get(chave(cena), []), tempos_parte["segmentos"], recortar)
     dims = {cena: dimensoes(ffmpeg, img) for cena, img in imgs.items()}
     dur_clipe = {cena: duracao_midia(ffmpeg, c) for cena, c in animadas.items()}
     # o clipe da cena começa a andar um pouco antes da primeira fala dela (boca em movimento durante a fala);
@@ -756,8 +763,11 @@ def main() -> int:
             print(f"  Parte {p['numero']}: {args.saida}/parte_{p['numero']}.mp4 já existe (use --sobrescrever)")
             continue
         try:
-            avisos += montar_parte(ffmpeg, pasta, p, tempos[p["numero"]], len(roteiro["partes"]),
-                                   rostos, trilhas, destino, args.clipes, cores, nomes, roteiro.get("cta"))
+            # história plano a plano (gerar_planos.py) pode ter só algumas partes: o total vem da original
+            total = roteiro.get("plano_a_plano", {}).get("total_partes", len(roteiro["partes"]))
+            avisos += montar_parte(ffmpeg, pasta, p, tempos[p["numero"]], total, rostos, trilhas, destino,
+                                   args.clipes, cores, nomes, roteiro.get("cta"),
+                                   recortar=not roteiro.get("plano_a_plano"))
         except RuntimeError as e:
             print(str(e), file=sys.stderr)
             return 1
