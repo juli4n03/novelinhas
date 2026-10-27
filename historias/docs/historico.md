@@ -30,7 +30,16 @@ Decisões vigentes e armadilhas ficam no `CLAUDE.md`; comandos no `README.md`.
 - **Primeiro roteiro com as regras novas**: "O Chuchuzeiro do Meu Pai" (herança, diálogo, frutas), escrita no Opus 5.5
   (~81 mil tokens de saída, US$ 2,02 se fosse API; ~15 min), conversão no `gemini-3.8-flash`. 21 / 21 / 22 falas,
   149 / 150 / 150 palavras; nenhum aviso de escrita (cartela, rebobinar, emoção, dinheiro: 2 valores); 2 avisos de
-  imagem (prompt cita o marido sem a ficha). Drive: `historias/2026-10-26-o-chuchuzeiro-do-meu-pai/` (só roteiro).
+  imagem (prompt cita o marido sem a ficha). Drive: `historias/2026-10-26-o-chuchuzeiro-do-meu-pai/`.
+- **Vídeo do Chuchuzeiro** (2026-10-27, dono aprovou o roteiro): correções em `correcoes` ("maninho"; marido nas
+  P3-3/20; prompts das imagens). Voz Gemini TTS: a cota do dia acabou no começo da Parte 2 (retomada às 04:13 pelo
+  cache); depois o servidor derrubou conexões 6 vezes ("Server disconnected", inclusive o upload da checagem de timbre)
+  — fechou com `--sem-checagem` num laço de retomadas. Voz 89,9 / 89,5 / 85,1 s; vídeo 91,9 / 91,5 / 87,1 s,
+  -14,5 a -14,7 LUFS. Imagens: 42 + 8 refeitas (braços do irmão com espinhos fora da referência → "spines only on the
+  head"; humanos no fundo → "nobody else in the scene"; recusa no figurante fora do padrão das fichas) = US$ 1,65.
+  Clipes: 36 = US$ 2,71 (estimativa era ~US$ 1,70: mais cenas com personagem que o Falso Fogo); 3 descartados pela
+  folha de quadros (humano de cabelo preto entrando com a mão: P1-17, P2-13, P3-04). **Total US$ 4,36.** Drive:
+  `historias/…` e `validacao/…-DIALOGO/`.
 
 ## 2026-10-26 — roteiro em etapas
 
