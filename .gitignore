@@ -6,3 +6,10 @@
 
 # acervo de vídeos de referência (estudo; nunca vai para o GitHub)
 historias/referencias/acervo/
+
+# chaves: .env em qualquer pasta (a esteira usa historias/.env)
+.env
+
+# resultados de experimentos (vídeos pagos; ficam no Drive, não no GitHub)
+experimentos/*/resultados/
+__pycache__/

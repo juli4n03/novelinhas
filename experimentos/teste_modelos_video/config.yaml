@@ -1,0 +1,62 @@
+# Teste isolado: modelos de vídeo com áudio nativo (fala PT-BR + sincronia labial), todos via WaveSpeed.
+# Preços e parâmetros conferidos nas páginas oficiais de cada modelo na WaveSpeed em 2026-11-07 (URL em "fonte").
+# Editável: mude a imagem, a fala, os modelos ou o teto e rode o --dry-run de novo antes do teste real.
+
+teto_usd: 6.00            # decisão do dono (2026-11-07): 2 tentativas em todos os modelos
+tentativas: 2
+duracao_alvo_s: 6         # entre 6 e 8 s; cada modelo usa o valor aceito mais próximo do alvo
+duracao_min_s: 6
+duracao_max_s: 8
+espera_max_min: 15        # timeout do polling de cada tentativa
+consulta_s: 5             # intervalo do polling
+
+# Imagem gerada pela esteira: referência da Dona Pimenta (a sogra do elenco frutas), 896x1200 (3:4).
+# O teste recorta no centro para 9:16 e redimensiona para 720x1280 antes de enviar (o Kling segue a proporção da imagem).
+imagem: ../../historias/assets/personagens/frutas/sogra.jpg
+imagem_saida: [720, 1280]
+
+personagem: "The elderly red chili pepper woman with round glasses and a burgundy cardigan (the mother-in-law)"
+cena: "Close-up medium shot of a 3D animated character in a warm kitchen, she looks straight at the camera."
+tom: "dramatic, cold and accusing tone, slow and deliberate"
+fala: "Essa herança nunca foi sua, e você sabe muito bem disso."
+# {personagem} {cena} {tom} {fala} são trocados pelos campos acima.
+prompt: >-
+  {cena} {personagem} speaks in Brazilian Portuguese, {tom}, with clear lip movements synchronized to every word:
+  "{fala}" Audio: only her voice saying exactly this line in Brazilian Portuguese, plus soft room ambience.
+  No music, no other voices, no subtitles, no text on screen.
+
+drive: "~/Library/CloudStorage/GoogleDrive-juliano.cesarsilv@gmail.com/Meu Drive/Projetos/Novelinhas/testes_modelos_video"
+fonte_legenda: /System/Library/Fonts/Supplemental/Arial Bold.ttf
+
+modelos:
+  - nome: veo31_lite
+    rotulo: "Veo 3.1 Lite"
+    id: google/veo3.1-lite/image-to-video
+    fonte: https://wavespeed.ai/models/google/veo3.1-lite/image-to-video
+    duracoes: [4, 6, 8]
+    preco_por_s: 0.05          # 720p: 4 s US$ 0,20 / 6 s US$ 0,30 / 8 s US$ 0,40 (áudio sempre ligado)
+    params: {aspect_ratio: "9:16", resolution: "720p"}
+
+  - nome: kling30_std
+    rotulo: "Kling 3.0 std"
+    id: kwaivgi/kling-v3.0-std/image-to-video
+    fonte: https://wavespeed.ai/models/kwaivgi/kling-v3.0-std/image-to-video
+    duracoes: [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    preco_por_s: 0.126         # US$ 0,084/s x 1,5 com sound=true (6 s não está na tabela: cálculo pela taxa)
+    params: {sound: true, cfg_scale: 0.5}   # sem aspect_ratio: segue a imagem (por isso a entrada é 9:16)
+
+  - nome: seedance20_fast
+    rotulo: "Seedance 2.0 Fast"
+    id: bytedance/seedance-2.0-fast/image-to-video
+    fonte: https://wavespeed.ai/models/bytedance/seedance-2.0-fast/image-to-video
+    duracoes: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    preco_por_s: 0.20          # tabela: 720p US$ 1,00 por 5 s (o README da página diz US$ 0,80; usamos o maior)
+    params: {aspect_ratio: "9:16", resolution: "720p", generate_audio: true}
+
+  - nome: minimax_h3_ow
+    rotulo: "MiniMax H3 (open-weights)"
+    id: wavespeed-ai/minimax-h3/image-to-video
+    fonte: https://wavespeed.ai/models/wavespeed-ai/minimax-h3/image-to-video
+    duracoes: [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    preco_por_s: 0.08          # 768p: US$ 0,40 por 5 s; áudio estéreo sempre gerado (controle pela linha "Audio:" do prompt)
+    params: {resolution: "768p"}   # sem aspect_ratio: segue a imagem
