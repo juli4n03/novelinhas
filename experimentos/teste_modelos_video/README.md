@@ -42,3 +42,18 @@ cd historias
 - `log.txt` — o que aconteceu, com hora.
 - `--drive`: a esteira não tem upload automático (o Drive é copiado pela pasta do Drive para Desktop); o script
   copia `resultados/` para `Novelinhas/testes_modelos_video/<data_hora>/`.
+
+## Resultado da 1ª rodada (2026-11-07)
+
+8/8 clipes gerados, nenhuma falha; custo estimado US$ 5,47 (a WaveSpeed não devolve o valor cobrado na resposta:
+confira no painel). Tempo de geração: Veo 64–74 s, Kling 85–96 s, H3 79–118 s, Seedance 122–161 s.
+Áudio conferido pelo Gemini (transcrição de cada clipe):
+
+| Modelo | Fala | Sotaque | Música | Imagem |
+|---|---|---|---|---|
+| Veo 3.1 Lite | exata nas 2 | pt-BR | **sim, nas 2** (o prompt pedia sem) | gesticula; take 2 sorrindo (tom errado) e com fundo de cozinha |
+| Kling 3.0 std | exata nas 2 | take 2 com **sotaque hispânico** | não (risada de deboche no início) | fundo cinza da imagem, expressão sutil |
+| Seedance 2.0 Fast | exata nas 2 | pt-BR natural | não | cozinha, aproximação de câmera, a mais dramática |
+| MiniMax H3 open-weights | exata nas 2 | pt-BR natural | não | cozinha, boca bem aberta, enquadramento estável; áudio bem mais alto (-11 a -14 LUFS) |
+
+Os quatro mantiveram o rosto da personagem. A sincronia da boca só se julga assistindo: `sequencia.mp4`.
