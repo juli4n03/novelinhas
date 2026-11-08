@@ -26,3 +26,9 @@ cd historias
 Saídas em `resultados/` (fora do git): `fala.wav`, `img1_9x16.jpg`, `img2_9x16.jpg`, `G_img1.mp4`, `G_img2.mp4`,
 `H_img1.mp4`, `H_img2.mp4` (e o vídeo do Wan sem áudio, em cache), `relatorio.csv`, `sequencia.mp4` (todos os clipes
 e as referências H3, com som e rótulo), `log.txt`. `--drive` copia para `Novelinhas/testes_lipsync/<data_hora>/`.
+
+## Resultado (2026-11-08)
+
+Ver `resultados/LEIAME.md` (cópia no Drive em `testes_lipsync/2026-11-08_1226/`): 4/4 clipes, custo real US$ 1,35
+(= estimativa), a boca segue o áudio nas duas rotas; G (InfiniteTalk) mais barato e estável, H (Wan + LatentSync)
+permite dirigir a expressão pelo prompt; a medida automática de boca não serve para personagem 3D (dentes claros).
