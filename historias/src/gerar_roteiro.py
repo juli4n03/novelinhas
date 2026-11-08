@@ -1140,6 +1140,8 @@ def gerar_em_etapas(args, modelo: str, anteriores: list[dict], fichas: dict[str,
     if len(re_.separar_partes(texto)) != TOTAL_PARTES:
         print(f"      AVISO: a revisão não devolveu as {TOTAL_PARTES} partes; segue com o primeiro texto")
         texto = texto_v1
+    for aviso in re_.avisos_texto(texto, args.formato):   # o que o código confere sozinho no texto aprovado
+        print(f"      AVISO (texto): {aviso}")
     print("  4/4 conversão para o formato da esteira...", flush=True)
     prompt = re_.prompt_conversao(texto, esqueleto, args.formato, args.tema, args.cta, args.arquetipo, anteriores,
                                   estilo_cena)

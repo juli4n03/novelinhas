@@ -296,15 +296,24 @@ def contar_tipos(linhas: list[str]) -> dict[str, int]:
 
 # ---------------------------------------------------------------- 3. revisão
 
-def prompt_revisao(texto: str, esqueleto: dict, formato: str, tema: str, cta: str) -> str:
-    regras = secao_bible(BIBLE.read_text(encoding="utf-8"), "Regras de escrita")
+def prompt_revisao(texto: str, esqueleto: dict, formato: str, tema: str, cta: str,
+                   alvo_em_cena: float = ALVO_FALA_EM_CENA) -> str:
+    bible = BIBLE.read_text(encoding="utf-8")
+    regua = "\n\n".join(f"## {t}\n{secao_bible(bible, t).strip()}"
+                         for t in ("Motor da história (ironia dramática)", "Estrutura", "Simplicidade",
+                                   "Regras de escrita"))
+    partes = "\n".join(f"### PARTE {n}\n(linhas)" for n in range(1, TOTAL_PARTES + 1))
+    tipos = (f"; contagem de tipos por parte (alvo ~{alvo_em_cena:.0%} [EM CENA]; [CONTRAPLANO] com quem reage; "
+             "[APARTE] só da protagonista e só na 1ª e na última linha da Parte 1 e, opcional, na última da Parte 2); "
+             "fala sem tipo; emoção com ação ou gesto no parêntese; cartela que narra ação ou abre a parte"
+             if formato == "dialogo" else "")
     return f"""Você é o editor-chefe do canal. Critique sem dó o roteiro abaixo e depois REESCREVA-O inteiro, melhor.
 
-=== REGRAS DE ESCRITA (régua da crítica) ===
-{regras}
-=== FIM DAS REGRAS ===
+=== RÉGUA DA CRÍTICA (bíblia) ===
+{regua}
+=== FIM DA RÉGUA ===
 
-{regras_formato(formato, cta)}
+{regras_formato(formato, cta, alvo_em_cena)}
 
 === ESQUELETO ===
 {json.dumps(esqueleto, ensure_ascii=False, indent=1)}
@@ -313,26 +322,59 @@ def prompt_revisao(texto: str, esqueleto: dict, formato: str, tema: str, cta: st
 {texto}
 === FIM DO ROTEIRO ===
 
-Na crítica, aponte por parte, com a frase exata: frase de sentimento ou clichê; trecho que resume em vez de encenar;
-falta de número ou de detalhe concreto; jargão (empresa, banco, lei, máquina) ou frase com mais de um detalhe; trecho
-difícil de entender ouvindo uma vez; cena centrada em processo em vez de pessoas; virada sem pista plantada; gancho
-final que anuncia em vez de revelar; vilã sem motivo; fala sem personalidade; trecho que não avança a história; ponta
-solta na justiça (algo que a protagonista perdeu e não volta); mais de dois valores em dinheiro na história;
-característica da fruta explicada em voz alta em vez de sentida; confissão sem resistência (cede na primeira
-pergunta); criança ou bebê presente na cena; no diálogo, também: emoção com ação ou gesto no parêntese, cartela que
-narra ação, parte que abre com cartela, Parte 1 que abre no fim e rebobina; parte fora do tamanho (conte as falas).
-Depois reescreva
-corrigindo TUDO, mantendo os fatos do esqueleto, os papéis, o formato de linhas e o tamanho de cada parte.
+Na crítica, confira item por item e aponte, por parte, a FRASE EXATA de cada problema:
+1. o segredo é contado para a câmera nos primeiros ~10 s (a abertura em aparte, concreta: objeto, lugar ou número);
+2. a escada tem 3 degraus, cada um mais cruel e com mais autoridade que o anterior;
+3. existe a fala-cova (o vilão zomba justamente da verdade secreta);
+4. a protagonista não revida com insulto (firme, digna, pede respeito);
+5. o gatilho é anunciado, não mostrado, e a Parte 1 termina antes do prazer;
+6. o fecho da Parte 1 é aparte com pergunta de opinião + "comenta parte dois pra ver...";
+7. a Parte 2 abre retomando a tensão em 1 fala, sem resumo, e tem mais 1 degrau antes da revelação;
+8. cada vilão paga com callback das PRÓPRIAS palavras da Parte 1, do menor para o maior;
+9. o fecho da Parte 2 é uma imagem concreta de vitória, sem moral;
+10. simplicidade: no máximo 4 personagens com fala, 1 ou 2 cenários, 1 valor em dinheiro, falas de 4 a 15 palavras
+    com uma ideia só e deboches concretos e citáveis;
+11. frase de sentimento ou clichê (lista de frases proibidas); trecho que resume em vez de encenar; jargão; fala sem
+    personalidade; vilã sem motivo; queda sem resistência; criança ou bebê presente na cena;
+12. tamanho de cada parte (conte as falas){tipos}.
+Depois reescreva corrigindo TUDO, mantendo os fatos do esqueleto, os papéis, o formato de linhas e o tamanho.
 Responda neste formato:
 ### CRÍTICA
 (lista)
 ### TEXTO REVISADO
-### PARTE 1
-(linhas)
-### PARTE 2
-(linhas)
-### PARTE 3
-(linhas)"""
+{partes}"""
+
+
+def avisos_texto(texto: str, formato: str, alvo_em_cena: float = ALVO_FALA_EM_CENA) -> list[str]:
+    """O que o código confere sozinho no texto aprovado (diálogo): tamanho, tipos, apartes e falantes."""
+    if formato != "dialogo":
+        return []
+    avisos, falantes = [], set()
+    for n, linhas in sorted(separar_partes(texto).items()):
+        falas = [d for d in (ler_linha(l) for l in linhas) if d and "fala" in d]
+        falantes |= {d["papel"] for d in falas}
+        if not (MIN_FALAS <= len(falas) <= MAX_FALAS):
+            avisos.append(f"Parte {n}: {len(falas)} falas (alvo {MIN_FALAS}-{MAX_FALAS})")
+        if not falas:
+            continue
+        sem_tipo = [d["fala"][:40] for d in falas if not d["tipo"]]
+        if sem_tipo:
+            avisos.append(f"Parte {n}: {len(sem_tipo)} falas sem tipo (ex.: \"{sem_tipo[0]}\")")
+        em_cena = sum(d["tipo"] == "em_cena" for d in falas) / len(falas)
+        if abs(em_cena - alvo_em_cena) > 0.15:
+            avisos.append(f"Parte {n}: {em_cena:.0%} das falas em cena (alvo ~{alvo_em_cena:.0%})")
+        apartes = [i for i, d in enumerate(falas) if d["tipo"] == "aparte"]
+        permitidos = {0, len(falas) - 1} if n == 1 else {len(falas) - 1}
+        if any(i not in permitidos for i in apartes) or any(falas[i]["papel"] != "protagonista" for i in apartes):
+            avisos.append(f"Parte {n}: aparte fora do lugar (só a protagonista, na abertura e no fecho)")
+        if n == 1 and (falas[0]["tipo"] != "aparte" or falas[-1]["tipo"] != "aparte"):
+            avisos.append("Parte 1: a abertura e o fecho têm de ser apartes da protagonista")
+        for d in falas:
+            if d["tipo"] == "contraplano" and (not d["reage"] or d["reage"] == d["papel"]):
+                avisos.append(f"Parte {n}: contraplano sem quem reage (\"{d['fala'][:40]}\")")
+    if len(falantes) > 4:
+        avisos.append(f"{len(falantes)} personagens com fala (máximo 4): {', '.join(sorted(falantes))}")
+    return avisos
 
 
 def separar_partes(texto: str) -> dict[int, list[str]]:
