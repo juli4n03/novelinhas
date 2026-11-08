@@ -1,0 +1,36 @@
+"""Configuração de produção da esteira (historias/config.yaml): modo de animação, teto por história, alvo de falas em
+cena e parâmetros do lip-sync. O que faltar no arquivo usa o padrão abaixo."""
+import copy
+from pathlib import Path
+
+import yaml
+
+ARQUIVO = Path(__file__).resolve().parent.parent / "config.yaml"
+MODOS_ANIMACAO = ("atual", "lipsync")
+PADRAO = {
+    "modo_animacao": "atual",
+    "teto_usd_historia": 8.0,
+    "alvo_fala_em_cena": 0.6,
+    "lipsync": {
+        "modelo": "wavespeed-ai/infinitetalk", "resolucao": "480p", "preco_por_s": 0.03, "minimo_s": 3, "seed": 42,
+        "prompt": "The character speaks the line with natural, clearly visible mouth movements and small head "
+                  "movements, same face, same clothes, same 3D animated style.",
+        "tentativas": 2, "espera_max_min": 15, "consulta_s": 5,
+    },
+    "saida": {"largura": 1080, "altura": 1920},
+}
+
+
+def _juntar(base: dict, extra: dict) -> dict:
+    for k, v in (extra or {}).items():
+        base[k] = _juntar(base[k], v) if isinstance(v, dict) and isinstance(base.get(k), dict) else v
+    return base
+
+
+def ler_config(arquivo: Path = ARQUIVO) -> dict:
+    cfg = copy.deepcopy(PADRAO)
+    if arquivo.exists():
+        _juntar(cfg, yaml.safe_load(arquivo.read_text(encoding="utf-8")) or {})
+    if cfg["modo_animacao"] not in MODOS_ANIMACAO:
+        raise ValueError(f"config.yaml: modo_animacao '{cfg['modo_animacao']}' (use {' | '.join(MODOS_ANIMACAO)})")
+    return cfg

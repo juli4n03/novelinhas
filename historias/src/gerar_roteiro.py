@@ -1116,7 +1116,11 @@ def gerar_em_etapas(args, modelo: str, anteriores: list[dict], fichas: dict[str,
     if re_.e_claude(escrita) and not re_.claude_disponivel():
         print(f"AVISO: `claude` não está instalado ou logado (claude auth login); escrita na reserva {reserva}")
         escrita = reserva
-    print(f"Roteiro em etapas ({args.formato}, tema {args.tema}): escrita {escrita}, conversão {modelo}")
+    from config import ler_config
+
+    alvo = ler_config()["alvo_fala_em_cena"]   # config.yaml: fração das falas [EM CENA]
+    print(f"Roteiro em etapas ({args.formato}, tema {args.tema}): escrita {escrita}, conversão {modelo}, "
+          f"alvo {alvo:.0%} em cena")
     usados = {}
 
     def escrever(etapa: str, gerar, prompt: str, *extra):
@@ -1143,15 +1147,15 @@ def gerar_em_etapas(args, modelo: str, anteriores: list[dict], fichas: dict[str,
                              re_.esquema_esqueleto(list(fichas), justicas))
     print(f"      {esqueleto['titulo']}: {esqueleto.get('premissa_uma_frase') or esqueleto.get('premissa', '')}")
     print("  2/4 texto...", flush=True)
-    texto_v1 = escrever("texto", re_.gerar_texto, re_.prompt_texto(esqueleto, args.formato, args.tema, args.cta))
+    texto_v1 = escrever("texto", re_.gerar_texto, re_.prompt_texto(esqueleto, args.formato, args.tema, args.cta, alvo))
     print("  3/4 revisão...", flush=True)
     revisao = escrever("revisao", re_.gerar_texto,
-                       re_.prompt_revisao(texto_v1, esqueleto, args.formato, args.tema, args.cta))
+                       re_.prompt_revisao(texto_v1, esqueleto, args.formato, args.tema, args.cta, alvo))
     critica, texto = re_.texto_revisado(revisao)
     if len(re_.separar_partes(texto)) != TOTAL_PARTES:
         print(f"      AVISO: a revisão não devolveu as {TOTAL_PARTES} partes; segue com o primeiro texto")
         texto = texto_v1
-    for aviso in re_.avisos_texto(texto, args.formato):   # o que o código confere sozinho no texto aprovado
+    for aviso in re_.avisos_texto(texto, args.formato, alvo):   # o que o código confere sozinho no texto aprovado
         print(f"      AVISO (texto): {aviso}")
     print("  4/4 conversão para o formato da esteira...", flush=True)
     prompt = re_.prompt_conversao(texto, esqueleto, args.formato, args.tema, args.cta, args.arquetipo, anteriores,
