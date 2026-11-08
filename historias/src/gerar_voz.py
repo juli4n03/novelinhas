@@ -417,6 +417,11 @@ def main() -> int:
     if dialogo:
         usadas = sorted({s.get("falante", "?") for p in roteiro["partes"] for s in p["segmentos"]})
         print(f"Vozes (Gemini TTS): " + ", ".join(f"{f}={vozes.get(f, vozes.get('figurante'))}" for f in usadas))
+        # voz fixa por personagem (bíblia, "Vozes do diálogo"): papel sem voz cairia na do figurante, mudando de timbre
+        sem_voz = [f for f in usadas if f not in vozes]
+        if sem_voz:
+            print(f"  AVISO: sem voz fixa na bíblia: {', '.join(sem_voz)} (usa a do figurante); acrescente em "
+                  "\"Vozes do diálogo (Gemini TTS)\"")
     else:
         usadas = sorted({s.get("falante", "protagonista") for p in roteiro["partes"] for s in p["segmentos"]})
         print(f"Narradora: {voz}  velocidade {velocidade}")
