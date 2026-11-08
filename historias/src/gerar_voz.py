@@ -53,7 +53,7 @@ DIFERENCA_MIN_F0 = 0.15                # fala a menos de 15% da altura da narrad
 FRASE_AMOSTRA = "Essa casa nunca foi sua."
 ANCORA_VOZ = "keep exactly the same voice, gender and timbre this character always has"
 RODADAS_CHECAGEM = 2                  # quantas vezes refazer falas com voz trocada
-PALAVRAS_POR_SEGUNDO_DIALOGO = 1.5    # Gemini TTS com emoção, medido em 2026-10-23 (1,3-1,4 em falas dramáticas)
+PALAVRAS_POR_SEGUNDO_DIALOGO = 1.9    # Gemini TTS com emoção: 1,8-2,3 medido em 2026-10-26 (1,3-1,5 em 2026-10-23)
 TAG_VOCAL = re.compile(r"<[^>]+>")    # <sigh>, <gasp>... vão para o TTS, não para a legenda
 
 

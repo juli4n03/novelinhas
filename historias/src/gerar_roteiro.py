@@ -1,5 +1,5 @@
 """
-Etapa 1 da esteira: gera o roteiro de uma história em 3 partes.
+Etapa 1 da esteira: gera o roteiro de uma história em 2 partes (motor de ironia dramática, bíblia).
 
 Uso:
     python src/gerar_roteiro.py --arquetipo sogra
@@ -44,12 +44,12 @@ CTA = {
 CARTELA_CTA = {"A": "PARTE {proxima} NO PERFIL", "B": "COMENTA JUSTIÇA"}
 FECHAMENTO = "Se você passou por algo parecido, comenta aqui."
 
-TOTAL_PARTES = 3
+TOTAL_PARTES = 2   # bíblia, "Estrutura" (2026-11-08; antes 3 partes, tag biblia-misterio-v1)
 MIN_CENAS, MAX_CENAS = 6, 9
 
 # Limites valem para a narração final de cada parte (o que a voz fala, já com CTA e pergunta).
-MIN_PALAVRAS, MAX_PALAVRAS = 170, 230
-MIN_SEGUNDOS, MAX_SEGUNDOS = 60, 90
+MIN_PALAVRAS, MAX_PALAVRAS = 195, 260   # narração (alternativa): 75 a 100 s a ~2,6 palavras/s
+MIN_SEGUNDOS, MAX_SEGUNDOS = 75, 100
 # Narração com falas (2026-10-25): 2,55-2,77 palavras/s medidas (pausas em volta das falas e vozes mais lentas;
 # só a Francisca dava 2,78-2,81). Mudou voz/velocidade? Remeça.
 PALAVRAS_POR_SEGUNDO = 2.6
@@ -78,9 +78,14 @@ FORMATOS = ["narracao", "dialogo"]      # bíblia: "Formato diálogo"
 
 # Formato diálogo: uma fala por cena (= uma troca de imagem). A voz com emoção do Gemini TTS fala devagar
 # (~1,5 palavra/s medido em 2026-10-23), por isso bem menos palavras que a narração.
-MIN_FALAS, MAX_FALAS = 16, 22
-MIN_PALAVRAS_DIALOGO, MAX_PALAVRAS_DIALOGO = 110, 150
-MAX_PALAVRAS_FALA = 12
+# Motor de ironia dramática (bíblia, "Formato diálogo", 2026-11-08): 20 a 28 falas, 75 a 100 s por parte a ~1,9
+# palavra/s (Gemini TTS medido em 2026-10-26: 1,8-2,3).
+MIN_FALAS, MAX_FALAS = 20, 28
+MIN_PALAVRAS_DIALOGO, MAX_PALAVRAS_DIALOGO = 150, 190
+MAX_PALAVRAS_FALA_DIALOGO = 15
+MIN_PALAVRAS_APARTE, MAX_PALAVRAS_APARTE = 20, 35   # abertura da Parte 1 em aparte (exceção do hook)
+ALVO_FALA_EM_CENA = 0.6   # fração das falas que mostram quem fala (padrão; config.yaml sobrepõe)
+MAX_PALAVRAS_FALA = 12    # formato narração: falas curtas entre a narração ("Regras de fala")
 MAX_FRACAO_FALA = 0.30   # bíblia, "Regras de fala": no máximo 30% das palavras de cada parte em falas
 MIN_FALAS_PARTE, MAX_FALAS_PARTE = 3, 5   # bíblia: de 3 a 5 falas por parte
 CITACAO = re.compile(r"[\"“”]|(?<!\w)'[^']{3,}'")   # fala entre aspas dentro da narração (sairia na voz da narradora)
@@ -849,7 +854,7 @@ def montar_segmentos(parte: dict, cta: str, total_partes: int) -> list[dict]:
     segmentos.append({"tipo": "cliffhanger", "texto": parte["cliffhanger"], "cena": ultima,
                       "falante": parte.get("falante_cliffhanger") or "protagonista"})
     # Final enxuto: o cliffhanger é a última fala; depois, só a voz curta do CTA (a pergunta e o fechamento vão
-    # para o post e o comentário fixado, em montar_video). A Parte 3 termina no desfecho.
+    # para o post e o comentário fixado, em montar_video). A última parte termina no desfecho.
     if parte["numero"] < total_partes:
         segmentos.append({"tipo": "cta", "texto": CTA[cta].format(proxima=parte["numero"] + 1), "cena": ultima,
                           "falante": "protagonista"})
@@ -920,8 +925,9 @@ def validar_dialogo(roteiro: dict) -> list[str]:
             avisos.append(f"Parte {p['numero']}: {len(p['cenas'])} falas (alvo {MIN_FALAS}-{MAX_FALAS})")
         for i, c in enumerate(p["cenas"], start=1):
             n = contar_palavras(re.sub(r"<[^>]+>", "", c["fala"]))
-            if n > MAX_PALAVRAS_FALA + 3:
-                avisos.append(f"Parte {p['numero']} fala {i}: {n} palavras (bíblia: até {MAX_PALAVRAS_FALA})")
+            limite = MAX_PALAVRAS_APARTE if c.get("tipo") == "aparte" else MAX_PALAVRAS_FALA_DIALOGO
+            if n > limite:
+                avisos.append(f"Parte {p['numero']} fala {i}: {n} palavras (bíblia: até {limite})")
         if HOOK_FRACO.match(p["cenas"][0]["fala"].strip().lstrip("\"'“—-– ").lower()):
             avisos.append(f"Parte {p['numero']}: hook fraco -> {p['cenas'][0]['fala'][:60]}")
     return avisos
@@ -1132,7 +1138,7 @@ def gerar_em_etapas(args, modelo: str, anteriores: list[dict], fichas: dict[str,
                        re_.prompt_revisao(texto_v1, esqueleto, args.formato, args.tema, args.cta))
     critica, texto = re_.texto_revisado(revisao)
     if len(re_.separar_partes(texto)) != TOTAL_PARTES:
-        print("      AVISO: a revisão não devolveu as 3 partes; segue com o primeiro texto")
+        print(f"      AVISO: a revisão não devolveu as {TOTAL_PARTES} partes; segue com o primeiro texto")
         texto = texto_v1
     print("  4/4 conversão para o formato da esteira...", flush=True)
     prompt = re_.prompt_conversao(texto, esqueleto, args.formato, args.tema, args.cta, args.arquetipo, anteriores,
