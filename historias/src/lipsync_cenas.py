@@ -234,6 +234,9 @@ def main() -> int:
                   f"{i['duracao']:5.1f} s ({len(i['segmentos'])} fala{'s' if len(i['segmentos']) > 1 else ''}) "
                   f"US$ {i['custo']:.2f} [{estado}]")
         print("Dry-run: nada foi enviado.")
+        if previsto > cfg["teto_usd_historia"]:
+            print(f"AVISO: o previsto (US$ {previsto:.2f}) passa do teto de US$ {cfg['teto_usd_historia']:.2f}.")
+            return 2   # o run.py para antes de gastar com imagens
         return 0
     if previsto > cfg["teto_usd_historia"]:
         print(f"Parado: o custo previsto (US$ {previsto:.2f}) passa do teto de US$ {cfg['teto_usd_historia']:.2f} "

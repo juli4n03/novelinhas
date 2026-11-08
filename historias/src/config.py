@@ -1,11 +1,13 @@
 """Configuração de produção da esteira (historias/config.yaml): modo de animação, teto por história, alvo de falas em
 cena e parâmetros do lip-sync. O que faltar no arquivo usa o padrão abaixo."""
 import copy
+import os
 from pathlib import Path
 
 import yaml
 
-ARQUIVO = Path(__file__).resolve().parent.parent / "config.yaml"
+# NOVELINHAS_CONFIG aponta outro arquivo (testes, ou um modo diferente sem mexer no padrão)
+ARQUIVO = Path(os.environ.get("NOVELINHAS_CONFIG") or Path(__file__).resolve().parent.parent / "config.yaml")
 MODOS_ANIMACAO = ("atual", "lipsync")
 PADRAO = {
     "modo_animacao": "atual",
