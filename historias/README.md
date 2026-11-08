@@ -4,12 +4,15 @@ Pipeline em Python que transforma um arquétipo em vídeos prontos para postar.
 
 ```
 bible.md             -> regras do canal (lido pelo gerador de roteiro)
-src/gerar_roteiro.py -> etapa 1: roteiro em 3 partes (Gemini, structured output)
+config.yaml          -> modo de animação (atual | lipsync), teto em US$ por história, alvo de falas em cena, lip-sync
+src/gerar_roteiro.py -> etapa 1: roteiro em 2 partes com ironia dramática (Claude Opus 5.5 + Gemini Flash)
 src/gerar_imagens.py -> etapa 2: uma imagem por cena + hook, rosto fixo por referência (PAGO)
 src/animar_cenas.py  -> etapa 2b (opcional): clipes curtos image-to-video (PAGO; WaveSpeed ~US$ 0,07 por clipe de 4 s)
+src/lipsync_cenas.py -> etapa 2c (modo lipsync): boca sincronizada nas falas em cena (PAGO; InfiniteTalk 480p US$ 0,03/s)
 src/gerar_voz.py     -> etapa 3: voz pt-BR (narração: edge-tts; diálogo: Gemini TTS por personagem; grátis)
 src/montar_video.py  -> etapa 4: enquadramentos, cortes, trilha, efeitos, legendas e cartela (ffmpeg)
-src/run.py           -> etapa 5: roda tudo em sequência (roteiro -> voz -> imagens -> [animar] -> vídeo)
+src/run.py           -> etapa 5: roda tudo em sequência (roteiro -> voz -> imagens -> [animar | lipsync] -> vídeo)
+src/relatorio_custos.py -> relatório por história: custo por etapa, falas por tipo, lip-sync ok/cache/falha
 src/gerar_trilhas.py -> uma vez: biblioteca de trilhas por clima com Lyria (PAGO, ~US$ 0,08 cada)
 output/<data>-<slug>/ -> tudo que a esteira produz para uma história
 docs/                -> histórico (historico.md), movimento nas cenas e alternativas de vídeo
@@ -223,8 +226,16 @@ python src/montar_video.py --pasta output/<história>-planos --sem-rostos     # 
 
 ## O que a etapa 1 entrega e confere
 
-- **Roteiro em etapas** (padrão desde 2026-10-26): esqueleto (segredo, motivo da vilã, uma virada por parte, pistas,
-  justiça) → texto puro → revisão crítica com reescrita, no modelo de escrita (padrão `claude-opus-5-5` pelo
+- **Motor: ironia dramática** (desde 2026-11-08; o motor de mistério anterior está na tag git `biblia-misterio-v1`).
+  O público sabe o segredo da protagonista nos primeiros ~10 s por um aparte; a Parte 1 é uma escada de 3
+  humilhações com uma "fala-cova" (a vilã zomba exatamente da verdade escondida) e termina num aparte falado com o
+  gatilho anunciado; a Parte 2 paga cada vilão com a própria fala. **2 partes de 75–100 s**, 20–28 falas por parte,
+  no máximo 4 personagens falando e 1 valor em dinheiro. Cada fala tem tipo: `[EM CENA]` (quem fala aparece; ~60%,
+  `alvo_fala_em_cena` no `config.yaml`), `[CONTRAPLANO: QUEM_REAGE]` (a imagem mostra quem ouve) e `[APARTE]` (a
+  protagonista fala com o público). Régua: seções "Motor da história", "Estrutura", "Simplicidade" e "Formato
+  diálogo" da bíblia; os avisos de texto conferem contagem, tipos, apartes e falantes.
+- **Roteiro em etapas** (padrão desde 2026-10-26): esqueleto (segredo do público, escada, fala-cova, gatilho,
+  pagamentos) → texto puro → revisão crítica com reescrita, no modelo de escrita (padrão `claude-opus-5-5` pelo
   `claude -p` da assinatura; reserva `GEMINI_MODEL_ESCRITA`, padrão `gemini-pro-latest`) → conversão para o JSON da
   esteira no modelo rápido
   (`GEMINI_MODEL`). A régua é a seção "Regras de escrita" da bíblia. Os textos de cada etapa ficam em
@@ -268,13 +279,35 @@ python src/run.py --pasta output/<data>-<slug> --sim                            
 seção "Vozes" da bíblia. O Gemini TTS fala devagar com emoção (~1,5 palavra/s): por isso o diálogo
 tem 110–150 palavras por parte.
 
+## Etapa 2c — lip-sync (modo lipsync, custa dinheiro)
+
+Liga com `modo_animacao: lipsync` no `config.yaml` (o padrão `atual` não muda nada). Só formato diálogo.
+
+```powershell
+python src/lipsync_cenas.py --pasta output/<data>-<slug> --dry-run            # grupos, custo e teto; não gasta
+python src/lipsync_cenas.py --pasta output/<data>-<slug> --limite 1           # piloto: 1 grupo (pede confirmação)
+python src/run.py --arquetipo sogra --tema frutas                              # esteira inteira no modo lipsync
+python src/relatorio_custos.py --pasta output/<data>-<slug>                   # relatorio_custos.csv
+```
+
+- Falas `em_cena` e `aparte` viram clipe do InfiniteTalk (WaveSpeed, 480p, US$ 0,03/s, mínimo 3 s por clipe);
+  falas seguidas do mesmo personagem na mesma imagem saem num clipe só. `contraplano` fica na imagem de quem reage
+  com zoom/pan e a voz por cima; cartela e transição, zoom/pan.
+- Cache: o clipe se chama pelo hash de imagem + áudio + parâmetros (`lipsync/<chave>.mp4`); clipe pronto nunca é
+  refeito. Índice e custos (estimado e real, pela diferença do saldo) em `lipsync/lipsync.json`.
+- Antes de gastar, o `run.py` mostra uma estimativa única (imagens + lip-sync) e para se passar do
+  `teto_usd_historia` (padrão US$ 8); uma confirmação só, e `--sim` dispensa a pergunta (o teto continua valendo).
+- Falha (tempo esgotado, erro depois de `tentativas`) não para a esteira: o grupo volta ao zoom/pan e entra na
+  contagem do relatório. Saída final 1080x1920.
+- `NOVELINHAS_CONFIG=<arquivo>` usa outro config (ex.: testar o modo lipsync sem mexer no padrão).
+
 ## Etapa 4 — montagem (ffmpeg)
 
 Precisa do ffmpeg (`winget install Gyan.FFmpeg`); o script acha sozinho na pasta do winget.
 
 ```powershell
 python src/montar_video.py --dry-run                 # mostra os enquadramentos (aberto/close, corte/flash)
-python src/montar_video.py                           # monta as 3 partes da história mais recente
+python src/montar_video.py                           # monta as partes da história mais recente
 python src/montar_video.py --partes 1 --sobrescrever # refaz só a Parte 1
 python src/montar_video.py --sem-rostos              # não chama o Gemini (close no centro)
 ```
@@ -310,11 +343,11 @@ python src/run.py --pasta output/<data>-<slug> --sim # continua uma história, g
 
 ## Checklist antes de postar
 
-- [ ] Assistir as 3 partes inteiras **no celular**, com som: voz, legendas, rostos iguais entre cenas.
+- [ ] Assistir as partes inteiras **no celular**, com som: voz, legendas, rostos iguais entre cenas.
 - [ ] Nenhuma imagem com texto legível, logotipo, criança ou rosto que pareça de pessoa famosa.
 - [ ] `roteiro.json` → `avisos` vazio (ou cada aviso conferido e aceito).
 - [ ] Ativar o rótulo de **conteúdo gerado por IA** no TikTok e no Facebook ao publicar.
 - [ ] Legenda e hashtags: copiar de `video/post_parte_N.txt`.
 - [ ] Música: a trilha já vem no vídeo (Lyria, gerada para o canal). Não somar som do app por cima.
-- [ ] Parte 1 e Parte 2 no mesmo dia; Parte 3 no dia seguinte.
+- [ ] Histórias novas têm 2 partes (ironia dramática); as antigas, 3 (Parte 3 no dia seguinte).
 - [ ] Fixar um comentário com a pergunta de engajamento; anotar qual CTA (A/B) foi usado.
