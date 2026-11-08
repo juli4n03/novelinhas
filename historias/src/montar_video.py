@@ -39,6 +39,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from config import ler_config
 from gerar_roteiro import (
     BIBLE, CARTELA_CTA, FECHAMENTO, RAIZ, TENTATIVAS_API, erro_transitorio, ler_cores_falas, ler_itens, ultima_historia,
 )
@@ -551,7 +552,9 @@ def garantir_sfx(ffmpeg: str) -> None:
 def montar_parte(ffmpeg: str, pasta: Path, roteiro_parte: dict, tempos_parte: dict, total_partes: int,
                  rostos: dict, trilhas: dict[str, Path], destino: Path, pasta_clipes: str = "clipes",
                  cores: dict[str, str] | None = None, nomes: dict[str, str] | None = None,
-                 cta: str | None = None, recortar: bool = True) -> list[str]:
+                 cta: str | None = None, recortar: bool = True, lipsync: list[dict] | None = None) -> list[str]:
+    """`lipsync` (modo lipsync): grupos com clipe de boca sincronizada [{inicio, fim, cena, arquivo}]; o plano que cai
+    na janela de um grupo usa o clipe (no ponto certo, sem close por recorte); sem clipe, imagem com zoom/pan."""
     n = roteiro_parte["numero"]
     avisos = []
     lista = tomadas(roteiro_parte, tempos_parte)
@@ -579,6 +582,12 @@ def montar_parte(ffmpeg: str, pasta: Path, roteiro_parte: dict, tempos_parte: di
         if e_fala(s) and s["cena"] in animadas and s["cena"] not in inicio_falas:
             inicio_falas[s["cena"]] = s["inicio"]
             inicio_clipe[s["cena"]] = max(inicio_clipe[s["cena"]], s["inicio"] - ANTECIPA_CLIPE)
+    # modo lipsync: o plano dentro da janela de um grupo usa o clipe (o áudio é o nosso, o mesmo que foi ao modelo)
+    for p in planos:
+        g = next((g for g in lipsync or [] if g.get("arquivo") and g["cena"] == p["cena"]
+                  and g["inicio"] - 0.05 <= p["inicio"] < g["fim"]), None)
+        if g:
+            p.update(lipsync=g["arquivo"], lipsync_ponto=max(p["inicio"] - g["inicio"], 0.0), close=False, rosto=None)
     inicio_cartela = duracao - DUR_CARTELA
     cartela_plano = {**planos[-1], "inicio": inicio_cartela, "fim": duracao, "dissolve": False}
 
@@ -595,7 +604,12 @@ def montar_parte(ffmpeg: str, pasta: Path, roteiro_parte: dict, tempos_parte: di
             clipe = tmp / f"plano_{k:02d}.mp4"
             congelado = k == len(todos) - 1
             espera = 0.0
-            if p["cena"] in animadas:
+            if p.get("lipsync"):
+                # clipe de boca sincronizada (480p): entra no ponto do grupo; movimento suave do "close", sem recorte
+                entrada = ["-ss", f"{p['lipsync_ponto']:.3f}", "-i", str(p["lipsync"]), "-an"]
+                filtro = filtro_plano({**p, "bloco": "close", "close": False}, frames, dims[p["cena"]],
+                                      congelado=congelado, video=True)
+            elif p["cena"] in animadas:
                 # o clipe continua de onde a cena está: o cliffhanger e a cartela seguem o mesmo movimento
                 ponto = p["inicio"] - inicio_clipe[p["cena"]]
                 espera = max(-ponto, 0.0)
@@ -603,8 +617,9 @@ def montar_parte(ffmpeg: str, pasta: Path, roteiro_parte: dict, tempos_parte: di
                 entrada = ["-ss", f"{ponto:.3f}", "-i", str(animadas[p["cena"]]), "-an"]
             else:
                 entrada = ["-i", str(imgs[p["cena"]])]
-            filtro = filtro_plano(p, frames, dims[p["cena"]], congelado=congelado, video=p["cena"] in animadas,
-                                  espera=espera)
+            if not p.get("lipsync"):
+                filtro = filtro_plano(p, frames, dims[p["cena"]], congelado=congelado, video=p["cena"] in animadas,
+                                      espera=espera)
             rodar([ffmpeg, "-y", "-loglevel", "error", *entrada, "-vf", filtro,
                    "-frames:v", str(frames), "-c:v", "libx264", "-preset", "veryfast", "-crf", "14", str(clipe)])
             clipes.append(clipe)
@@ -673,6 +688,7 @@ def montar_parte(ffmpeg: str, pasta: Path, roteiro_parte: dict, tempos_parte: di
                          f"[mus][voz_sc]sidechaincompress=threshold=0.02:ratio=6:attack=30:release={RELEASE_DUCKING}[trilha]")
             sons.append("[trilha]")
         else:
+            grafo.append("[voz_sc]anullsink")   # sem trilha não há ducking: a cópia da voz para o sidechain sobra
             avisos.append(f"Parte {n}: sem trilha (rode src/gerar_trilhas.py)")
         eventos = efeitos(planos) + [("impacto", inicio_cartela)]
         # gancho: som em 0 s, antes ou junto da primeira palavra (bíblia, regras de hook)
@@ -703,9 +719,28 @@ def montar_parte(ffmpeg: str, pasta: Path, roteiro_parte: dict, tempos_parte: di
                 "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p", "-r", str(FPS),
                 "-c:a", "aac", "-b:a", "192k", "-t", f"{duracao:.3f}", "-movflags", "+faststart", str(saida.resolve())]
         rodar(cmd, cwd=tmp)
-    print(f"  Parte {n}: {len(planos)} enquadramentos ({len(lista)} imagens, {len(animadas)} animadas), "
+    com_boca = sum(bool(p.get("lipsync")) for p in planos)
+    if lipsync is not None:
+        avisos.append(f"Parte {n}: {com_boca} enquadramentos com lip-sync; "
+                      f"{sum(1 for g in lipsync if not g.get('arquivo'))} grupos sem clipe ficaram em zoom/pan")
+    print(f"  Parte {n}: {len(planos)} enquadramentos ({len(lista)} imagens, {len(animadas)} animadas, "
+          f"{com_boca} com lip-sync), "
           f"{duracao:.1f}s -> {pasta.name}/{destino.name}/{saida.name}")
     return avisos
+
+
+def grupos_com_clipe(pasta: Path) -> dict[int, list[dict]]:
+    """Modo lipsync: os grupos de lipsync/lipsync.json por parte; "arquivo" fica None quando o grupo falhou ou o clipe
+    sumiu (a montagem cai no zoom/pan e conta no aviso)."""
+    indice = pasta / "lipsync" / "lipsync.json"
+    if not indice.exists():
+        return {}
+    por_parte = {}
+    for g in json.loads(indice.read_text(encoding="utf-8")).get("grupos", []):
+        arq = pasta / g["arquivo"] if g.get("arquivo") else None
+        ok = g.get("status") in ("ok", "cache") and arq is not None and arq.exists()
+        por_parte.setdefault(g["parte"], []).append({**g, "arquivo": arq if ok else None})
+    return por_parte
 
 
 def main() -> int:
@@ -744,7 +779,7 @@ def main() -> int:
         for p in partes:
             for q in planejar(tomadas(p, tempos[p["numero"]]),
                               lambda c, n=p["numero"]: rostos.get(f"parte_{n}/{(imagem_da_cena(pasta, n, c) or Path('?')).name}", []),
-                              lambda c, n=p["numero"]: clipe_da_cena(pasta, n, c, args.clipes) is not None):
+                              tempos[p["numero"]]["segmentos"], not roteiro.get("plano_a_plano")):
                 tipo = "clipe" if clipe_da_cena(pasta, p["numero"], q["cena"], args.clipes) else "close" if q["close"] else "aberto"
                 print(f"  Parte {p['numero']} cena {q['cena']:02d} {q['bloco']:<11} {tipo:<6} "
                       f"{'dissolve' if q['dissolve'] else 'corte   '} {q['inicio']:6.2f}-{q['fim']:6.2f}s")
@@ -758,6 +793,7 @@ def main() -> int:
     destino = pasta / args.saida
     destino.mkdir(exist_ok=True)
     avisos = []
+    lipsync = grupos_com_clipe(pasta) if ler_config()["modo_animacao"] == "lipsync" else {}
     for p in partes:
         if (destino / f"parte_{p['numero']}.mp4").exists() and not args.sobrescrever:
             print(f"  Parte {p['numero']}: {args.saida}/parte_{p['numero']}.mp4 já existe (use --sobrescrever)")
@@ -767,7 +803,8 @@ def main() -> int:
             total = roteiro.get("plano_a_plano", {}).get("total_partes", len(roteiro["partes"]))
             avisos += montar_parte(ffmpeg, pasta, p, tempos[p["numero"]], total, rostos, trilhas, destino,
                                    args.clipes, cores, nomes, roteiro.get("cta"),
-                                   recortar=not roteiro.get("plano_a_plano"))
+                                   recortar=not roteiro.get("plano_a_plano"),
+                                   lipsync=lipsync.get(p["numero"]) if lipsync else None)
         except RuntimeError as e:
             print(str(e), file=sys.stderr)
             return 1

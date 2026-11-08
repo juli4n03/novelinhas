@@ -3,6 +3,26 @@
 O que mudou, por quê e quanto custou. Mais novo primeiro. Datas em horário de Brasília.
 Decisões vigentes e armadilhas ficam no `CLAUDE.md`; comandos no `README.md`.
 
+## 2026-11-08 — Ironia dramática no roteiro e modo lipsync (branch `ironia-e-lipsync`)
+
+- **Testes isolados de vídeo** (branches `teste-modelos-video` e `teste-lipsync`, não mescladas; resultados no Drive
+  em `testes_modelos_video/` e `testes_lipsync/`): 4 modelos com áudio nativo e 2 rotas de lip-sync. Escolhida a
+  **rota G**: InfiniteTalk 480p na WaveSpeed (US$ 0,03/s, mínimo 3 s), ~US$ 6 por história em clipes (~US$ 7 com
+  imagens).
+- **Bíblia antiga versionada** na tag `biblia-misterio-v1` (main 091e54e). Motor novo: **ironia dramática** — o público
+  sabe o segredo nos primeiros ~10 s por um aparte; escada de 3 humilhações; fala-cova; sem revide; gatilho anunciado;
+  aparte falado fecha a Parte 1; a Parte 2 paga cada vilão com a própria fala. **2 partes de 75–100 s**, 20–28 falas por
+  parte (4–15 palavras), ≤ 4 personagens falando, ≤ 1 valor em dinheiro. Tipos de fala em cena / contraplano / aparte
+  (~60% em cena, configurável). Exemplo de ritmo novo na bíblia (Chuchu dona do restaurante).
+- Código, um commit por passo: limites e constantes; esqueleto novo (segredo do público, escada, fala-cova, gatilho,
+  pagamentos) e texto com linhas tipadas; revisão com checklist e avisos de texto; `tipo`/`reage` no JSON (esquema
+  aceito pelo Gemini Flash); `config.yaml` (`modo_animacao`, teto, alvo); aviso de falante sem voz fixa;
+  `lipsync_cenas.py` (grupos, cache por hash, estimativa, polling com tempo-limite e tentativas, fallback);
+  montagem usando os clipes; `relatorio_custos.py`; `run.py` com estimativa única contra o teto.
+- Corrigidos de passagem na montagem: `--dry-run` quebrado desde o plano a plano e grafo de áudio sem trilha.
+- Validação: 2 roteiros novos só em texto (sogra/frutas e herança/frutas) em `roteiros_teste/` para o dono revisar
+  antes de qualquer render. Gasto da fase: US$ 0 (os pilotos pagos esperam o aval do dono).
+
 ## 2026-10-26 (noite) — A/B do modelo de escrita: Gemini Pro × Claude Opus 5.5
 
 - **Motor Claude no roteiro em etapas**: `--modelo-escrita claude-opus-5-5` roda esqueleto, texto e revisão no

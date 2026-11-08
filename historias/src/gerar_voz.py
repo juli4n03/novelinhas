@@ -53,7 +53,7 @@ DIFERENCA_MIN_F0 = 0.15                # fala a menos de 15% da altura da narrad
 FRASE_AMOSTRA = "Essa casa nunca foi sua."
 ANCORA_VOZ = "keep exactly the same voice, gender and timbre this character always has"
 RODADAS_CHECAGEM = 2                  # quantas vezes refazer falas com voz trocada
-PALAVRAS_POR_SEGUNDO_DIALOGO = 1.5    # Gemini TTS com emoção, medido em 2026-10-23 (1,3-1,4 em falas dramáticas)
+PALAVRAS_POR_SEGUNDO_DIALOGO = 1.9    # Gemini TTS com emoção: 1,8-2,3 medido em 2026-10-26 (1,3-1,5 em 2026-10-23)
 TAG_VOCAL = re.compile(r"<[^>]+>")    # <sigh>, <gasp>... vão para o TTS, não para a legenda
 
 
@@ -417,6 +417,11 @@ def main() -> int:
     if dialogo:
         usadas = sorted({s.get("falante", "?") for p in roteiro["partes"] for s in p["segmentos"]})
         print(f"Vozes (Gemini TTS): " + ", ".join(f"{f}={vozes.get(f, vozes.get('figurante'))}" for f in usadas))
+        # voz fixa por personagem (bíblia, "Vozes do diálogo"): papel sem voz cairia na do figurante, mudando de timbre
+        sem_voz = [f for f in usadas if f not in vozes]
+        if sem_voz:
+            print(f"  AVISO: sem voz fixa na bíblia: {', '.join(sem_voz)} (usa a do figurante); acrescente em "
+                  "\"Vozes do diálogo (Gemini TTS)\"")
     else:
         usadas = sorted({s.get("falante", "protagonista") for p in roteiro["partes"] for s in p["segmentos"]})
         print(f"Narradora: {voz}  velocidade {velocidade}")

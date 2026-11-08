@@ -1,5 +1,5 @@
 """
-Etapa 1 da esteira: gera o roteiro de uma história em 3 partes.
+Etapa 1 da esteira: gera o roteiro de uma história em 2 partes (motor de ironia dramática, bíblia).
 
 Uso:
     python src/gerar_roteiro.py --arquetipo sogra
@@ -44,12 +44,12 @@ CTA = {
 CARTELA_CTA = {"A": "PARTE {proxima} NO PERFIL", "B": "COMENTA JUSTIÇA"}
 FECHAMENTO = "Se você passou por algo parecido, comenta aqui."
 
-TOTAL_PARTES = 3
+TOTAL_PARTES = 2   # bíblia, "Estrutura" (2026-11-08; antes 3 partes, tag biblia-misterio-v1)
 MIN_CENAS, MAX_CENAS = 6, 9
 
 # Limites valem para a narração final de cada parte (o que a voz fala, já com CTA e pergunta).
-MIN_PALAVRAS, MAX_PALAVRAS = 170, 230
-MIN_SEGUNDOS, MAX_SEGUNDOS = 60, 90
+MIN_PALAVRAS, MAX_PALAVRAS = 195, 260   # narração (alternativa): 75 a 100 s a ~2,6 palavras/s
+MIN_SEGUNDOS, MAX_SEGUNDOS = 75, 100
 # Narração com falas (2026-10-25): 2,55-2,77 palavras/s medidas (pausas em volta das falas e vozes mais lentas;
 # só a Francisca dava 2,78-2,81). Mudou voz/velocidade? Remeça.
 PALAVRAS_POR_SEGUNDO = 2.6
@@ -73,14 +73,20 @@ MAX_HISTORICO_NOMES = 10   # nomes das últimas N histórias não se repetem
 JANELA_JUSTICA = 2         # bíblia: tipo de justiça diferente das 2 anteriores; polícia no máx. 1 a cada 3
 
 BLOCOS = ["contexto", "escalada", "virada", "cliffhanger", "desfecho"]
+TIPOS_FALA = ["em_cena", "contraplano", "aparte"]   # bíblia, "Formato diálogo" (decide a imagem e o lip-sync)
 TEMAS = ["realista", "frutas"]          # fichas visuais na bíblia: "Fichas visuais" / "Fichas visuais frutas"
 FORMATOS = ["narracao", "dialogo"]      # bíblia: "Formato diálogo"
 
 # Formato diálogo: uma fala por cena (= uma troca de imagem). A voz com emoção do Gemini TTS fala devagar
 # (~1,5 palavra/s medido em 2026-10-23), por isso bem menos palavras que a narração.
-MIN_FALAS, MAX_FALAS = 16, 22
-MIN_PALAVRAS_DIALOGO, MAX_PALAVRAS_DIALOGO = 110, 150
-MAX_PALAVRAS_FALA = 12
+# Motor de ironia dramática (bíblia, "Formato diálogo", 2026-11-08): 20 a 28 falas, 75 a 100 s por parte a ~1,9
+# palavra/s (Gemini TTS medido em 2026-10-26: 1,8-2,3).
+MIN_FALAS, MAX_FALAS = 20, 28
+MIN_PALAVRAS_DIALOGO, MAX_PALAVRAS_DIALOGO = 150, 190
+MAX_PALAVRAS_FALA_DIALOGO = 15
+MIN_PALAVRAS_APARTE, MAX_PALAVRAS_APARTE = 20, 35   # abertura da Parte 1 em aparte (exceção do hook)
+ALVO_FALA_EM_CENA = 0.6   # fração das falas que mostram quem fala (padrão; config.yaml sobrepõe)
+MAX_PALAVRAS_FALA = 12    # formato narração: falas curtas entre a narração ("Regras de fala")
 MAX_FRACAO_FALA = 0.30   # bíblia, "Regras de fala": no máximo 30% das palavras de cada parte em falas
 MIN_FALAS_PARTE, MAX_FALAS_PARTE = 3, 5   # bíblia: de 3 a 5 falas por parte
 CITACAO = re.compile(r"[\"“”]|(?<!\w)'[^']{3,}'")   # fala entre aspas dentro da narração (sairia na voz da narradora)
@@ -283,6 +289,9 @@ def montar_esquema_dialogo(papeis: list[str], justicas: list[str]) -> dict:
         "falante": {"type": "string", "enum": papeis + ["figurante"]},
         "fala": texto,
         "emocao": {"type": "string", "description": "entrega da fala em inglês curto, ex.: 'mocking, condescending'"},
+        "tipo": {"type": "string", "enum": TIPOS_FALA,
+                 "description": "em_cena: a imagem mostra quem fala; contraplano: mostra quem reage; aparte: a protagonista olhando para a câmera"},
+        "reage": {"type": "string", "description": "papel de quem reage no contraplano; vazio nos outros tipos"},
         "bloco": {"type": "string", "enum": BLOCOS},
         "reusar_imagem": {"type": "integer", "minimum": 0,
                           "description": "número de uma cena ANTERIOR desta parte cuja imagem se repete (plano e contraplano); 0 = imagem nova"},
@@ -562,14 +571,18 @@ Regras de saída:
   de 60 segundos e não monetiza.
 - A história inteira se entende só pelas falas: os personagens se chamam pelo nome, reagem, interrompem,
   revelam. Ninguém narra. Sem fala de "pensamento".
-- A cena 1 de cada parte é o hook: a fala mais chocante, no meio do conflito. Na Parte 2 e 3 ela retoma
-  o corte da parte anterior.
+- Motor de ironia dramática ("Motor da história" e "Estrutura" da bíblia): a Parte 1 abre com o APARTE da
+  protagonista contando o segredo para a câmera e fecha com outro aparte (pergunta + "comenta parte dois pra ver...");
+  a Parte 2 abre retomando a tensão em 1 fala e termina no pagamento e na imagem de vitória.
+- "tipo" de cada fala: "em_cena" (a imagem mostra quem fala), "contraplano" (a imagem mostra quem escuta reagindo;
+  "reage" = papel de quem reage) ou "aparte" (só a protagonista, olhando para a câmera). Nos outros tipos, "reage" = "".
 - "cartela_antes": só quando o tempo pula ("3 SEMANAS DEPOIS", "NAQUELA NOITE"), em maiúsculas; senão "".
-- Imagem: a cena mostra quem fala (close ou plano médio) ou a reação de quem ouve. Para o vai e volta
-  de plano e contraplano, "reusar_imagem" = número de uma cena ANTERIOR da mesma parte cuja imagem se
-  repete (aí "prompt_imagem" fica vazio). Use imagem nova (reusar_imagem = 0) quando muda o
-  enquadramento, o lugar ou a ação; reuse quando o mesmo personagem volta a falar no mesmo plano.
-  Mire em 9 a 12 imagens novas por parte.
+- Imagem pelo tipo: "em_cena" mostra QUEM FALA, de frente ou três-quartos, boca visível (close ou plano médio);
+  "contraplano" mostra QUEM REAGE ("personagens" = o papel de "reage"; quem fala fica fora da imagem); "aparte" é
+  close-up da protagonista olhando direto para a câmera ("close-up, she looks straight into the camera"). Para o vai e
+  volta, "reusar_imagem" = número de uma cena ANTERIOR da mesma parte cuja imagem se repete (aí "prompt_imagem" fica
+  vazio): reuse quando o mesmo personagem volta no mesmo plano; imagem nova (0) quando muda o enquadramento, o lugar
+  ou a ação. Mire em 10 a 14 imagens novas por parte.
 - "personagens": ids das fichas que APARECEM na imagem, separados por vírgula, no máximo {MAX_PERSONAGENS_IMAGEM}.
 - "prompt_imagem" (INGLÊS): começa com a ficha visual de cada papel em "personagens", copiada EXATAMENTE
   da seção "{secao_fichas(tema)}" e na mesma ordem; depois o enquadramento do bloco (tabela "Direção de câmera");
@@ -582,10 +595,10 @@ Regras de saída:
 - "bloco": o bloco da estrutura a que a fala pertence ({", ".join(BLOCOS)}).
 - "personagens" (da história): todos os personagens que falam ou são citados, com "papel" e "nome".
   "tipo_justica" (lista da bíblia) e "envolve_policia" como na bíblia.
-- "plano_da_virada" (não é falado): em 2 a 4 frases, o segredo, a prova e como a justiça acontece.
-  Escreva-o antes das partes e mantenha os MESMOS fatos nas 3 partes.
-- Partes 1 e 2 terminam na fala do pior momento. A Parte {TOTAL_PARTES} termina na vitória da protagonista
-  ou no choque do antagonista. Ninguém fala CTA ("parte 2 no perfil"): isso vai na cartela, pelo código.
+- "plano_da_virada" (não é falado): em 2 a 4 frases, o segredo do público, o gatilho, a revelação e como cada
+  vilão paga. Mantenha os MESMOS fatos nas {TOTAL_PARTES} partes.
+- "bloco" pela "Estrutura" da bíblia: Parte 1 = abertura "contexto", escada "escalada", gatilho "virada", fecho
+  "cliffhanger"; Parte 2 = retomada e degrau "escalada", revelação "virada", pagamento e vitória "desfecho".
 - "pergunta_tela": pergunta de até {MAX_PALAVRAS_PERGUNTA_TELA} palavras, terminada em "?", que fica no alto da tela
   nos 3 primeiros segundos: a dúvida que a primeira fala abre, sem entregar a resposta (regras de hook da bíblia).
 - "pergunta_engajamento": pergunta de opinião curta para os comentários (vai na legenda do post).
@@ -707,6 +720,7 @@ def exemplo_dry_run_dialogo(arquetipo: str, fichas: dict[str, str], estilo_cena:
             cenas.append({
                 "cartela_antes": "NAQUELA NOITE" if i == 8 else "", "falante": falante, "fala": fala,
                 "emocao": emocao, "bloco": "escalada" if i < 8 else "virada", "reusar_imagem": reusar,
+                "tipo": "contraplano" if i % 4 == 0 else "em_cena", "reage": "protagonista" if i % 4 == 0 else "",
                 "personagens": falante if ficha else "",
                 "prompt_imagem": "" if reusar else f"{ficha}, medium close-up, speaking, humble rural house kitchen, {fim}",
             })
@@ -788,7 +802,9 @@ def resolver_reuso(roteiro: dict) -> list[str]:
 def montar_segmentos_dialogo(parte: dict) -> list[dict]:
     """Formato diálogo: cada fala é um segmento, sobre a imagem da própria cena ou da reusada."""
     return [{"tipo": "fala", "texto": c["fala"], "cena": c["imagem"], "falante": c["falante"],
-             "emocao": c.get("emocao", ""), "cartela": c.get("cartela_antes", "").strip()}
+             "emocao": c.get("emocao", ""), "cartela": c.get("cartela_antes", "").strip(),
+             # motor de ironia: em_cena / contraplano / aparte (sem o campo: roteiro antigo, tratado como em_cena)
+             "tipo_fala": c.get("tipo") or "em_cena", "reage": c.get("reage") or ""}
             for c in parte["cenas"]]
 
 
@@ -849,7 +865,7 @@ def montar_segmentos(parte: dict, cta: str, total_partes: int) -> list[dict]:
     segmentos.append({"tipo": "cliffhanger", "texto": parte["cliffhanger"], "cena": ultima,
                       "falante": parte.get("falante_cliffhanger") or "protagonista"})
     # Final enxuto: o cliffhanger é a última fala; depois, só a voz curta do CTA (a pergunta e o fechamento vão
-    # para o post e o comentário fixado, em montar_video). A Parte 3 termina no desfecho.
+    # para o post e o comentário fixado, em montar_video). A última parte termina no desfecho.
     if parte["numero"] < total_partes:
         segmentos.append({"tipo": "cta", "texto": CTA[cta].format(proxima=parte["numero"] + 1), "cena": ultima,
                           "falante": "protagonista"})
@@ -920,8 +936,9 @@ def validar_dialogo(roteiro: dict) -> list[str]:
             avisos.append(f"Parte {p['numero']}: {len(p['cenas'])} falas (alvo {MIN_FALAS}-{MAX_FALAS})")
         for i, c in enumerate(p["cenas"], start=1):
             n = contar_palavras(re.sub(r"<[^>]+>", "", c["fala"]))
-            if n > MAX_PALAVRAS_FALA + 3:
-                avisos.append(f"Parte {p['numero']} fala {i}: {n} palavras (bíblia: até {MAX_PALAVRAS_FALA})")
+            limite = MAX_PALAVRAS_APARTE if c.get("tipo") == "aparte" else MAX_PALAVRAS_FALA_DIALOGO
+            if n > limite:
+                avisos.append(f"Parte {p['numero']} fala {i}: {n} palavras (bíblia: até {limite})")
         if HOOK_FRACO.match(p["cenas"][0]["fala"].strip().lstrip("\"'“—-– ").lower()):
             avisos.append(f"Parte {p['numero']}: hook fraco -> {p['cenas'][0]['fala'][:60]}")
     return avisos
@@ -1099,7 +1116,11 @@ def gerar_em_etapas(args, modelo: str, anteriores: list[dict], fichas: dict[str,
     if re_.e_claude(escrita) and not re_.claude_disponivel():
         print(f"AVISO: `claude` não está instalado ou logado (claude auth login); escrita na reserva {reserva}")
         escrita = reserva
-    print(f"Roteiro em etapas ({args.formato}, tema {args.tema}): escrita {escrita}, conversão {modelo}")
+    from config import ler_config
+
+    alvo = ler_config()["alvo_fala_em_cena"]   # config.yaml: fração das falas [EM CENA]
+    print(f"Roteiro em etapas ({args.formato}, tema {args.tema}): escrita {escrita}, conversão {modelo}, "
+          f"alvo {alvo:.0%} em cena")
     usados = {}
 
     def escrever(etapa: str, gerar, prompt: str, *extra):
@@ -1124,16 +1145,18 @@ def gerar_em_etapas(args, modelo: str, anteriores: list[dict], fichas: dict[str,
         esqueleto = escrever("esqueleto", re_.gerar_json,
                              re_.prompt_esqueleto(args.arquetipo, args.tema, anteriores, inspiracao),
                              re_.esquema_esqueleto(list(fichas), justicas))
-    print(f"      {esqueleto['titulo']}: {esqueleto['premissa']}")
+    print(f"      {esqueleto['titulo']}: {esqueleto.get('premissa_uma_frase') or esqueleto.get('premissa', '')}")
     print("  2/4 texto...", flush=True)
-    texto_v1 = escrever("texto", re_.gerar_texto, re_.prompt_texto(esqueleto, args.formato, args.tema, args.cta))
+    texto_v1 = escrever("texto", re_.gerar_texto, re_.prompt_texto(esqueleto, args.formato, args.tema, args.cta, alvo))
     print("  3/4 revisão...", flush=True)
     revisao = escrever("revisao", re_.gerar_texto,
-                       re_.prompt_revisao(texto_v1, esqueleto, args.formato, args.tema, args.cta))
+                       re_.prompt_revisao(texto_v1, esqueleto, args.formato, args.tema, args.cta, alvo))
     critica, texto = re_.texto_revisado(revisao)
     if len(re_.separar_partes(texto)) != TOTAL_PARTES:
-        print("      AVISO: a revisão não devolveu as 3 partes; segue com o primeiro texto")
+        print(f"      AVISO: a revisão não devolveu as {TOTAL_PARTES} partes; segue com o primeiro texto")
         texto = texto_v1
+    for aviso in re_.avisos_texto(texto, args.formato, alvo):   # o que o código confere sozinho no texto aprovado
+        print(f"      AVISO (texto): {aviso}")
     print("  4/4 conversão para o formato da esteira...", flush=True)
     prompt = re_.prompt_conversao(texto, esqueleto, args.formato, args.tema, args.cta, args.arquetipo, anteriores,
                                   estilo_cena)
@@ -1247,6 +1270,7 @@ def main() -> int:
                 avisos.append(f"Parte {p['numero']}: a conversão mudou o texto aprovado ({f:.0%} igual)")
     avisos_sim, resumo_sim = comparar_com_anteriores(roteiro, anteriores)
     avisos += avisos_sim
+    avisos = list(dict.fromkeys(avisos))   # o texto e o JSON conferem coisas em comum: sem aviso repetido
     roteiro["avisos"] = avisos
 
     pasta = pasta_livre(OUTPUT / f"{roteiro['data']}-{slugify(roteiro['titulo'])}")

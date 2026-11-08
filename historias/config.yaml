@@ -1,0 +1,27 @@
+# Configuração de produção da esteira (não editorial: o que a história diz fica na bible.md; chaves ficam no .env).
+# Lido por src/config.py; o que faltar aqui usa o padrão do código.
+
+# Como as falas em cena viram vídeo:
+#   atual   — imagem com zoom/pan (Ken Burns) e, com run.py --animar, clipes mudos de image-to-video (hoje)
+#   lipsync — falas EM CENA e APARTES viram clipe com a boca sincronizada (InfiniteTalk 480p na WaveSpeed, imagem +
+#             áudio da nossa voz); contraplano e cartela continuam imagem com zoom/pan; clipe que falha cai no zoom/pan
+modo_animacao: atual
+
+teto_usd_historia: 8.00     # imagens + clipes; acima disso a esteira para antes de gastar
+alvo_fala_em_cena: 0.60     # fração das falas [EM CENA] que o roteirista mira (o resto: contraplano e apartes)
+
+lipsync:
+  modelo: wavespeed-ai/infinitetalk
+  fonte: https://wavespeed.ai/models/wavespeed-ai/infinitetalk   # preço conferido em 2026-11-08
+  resolucao: 480p
+  preco_por_s: 0.03         # 480p; cobra a duração do áudio arredondada para cima
+  minimo_s: 3               # mínimo cobrado por clipe
+  seed: 42
+  prompt: "The character speaks the line with natural, clearly visible mouth movements and small head movements, same face, same clothes, same 3D animated style."
+  tentativas: 2             # por grupo de falas; depois disso a cena cai para zoom/pan
+  espera_max_min: 15        # timeout do polling de cada clipe
+  consulta_s: 5
+
+saida:
+  largura: 1080             # o lip-sync sai em 480p e a montagem amplia para 1080x1920
+  altura: 1920

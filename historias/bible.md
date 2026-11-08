@@ -15,7 +15,7 @@ As listas com `identificador` (fichas, tipos de justiça, estilo de render, tril
 
 ## Protagonista (fixa)
 
-Mulher de 35 a 45 anos, do interior, trabalhadora, subestimada pela família. Cabelo castanho preso, pele morena, expressão cansada mas firme. O nome muda a cada história; o rosto é sempre o mesmo. A ficha visual dela é a `protagonista`, abaixo.
+Mulher de 35 a 45 anos, do interior, trabalhadora, subestimada pela família pela aparência ou pela condição, mas com um valor ou poder escondido que o público conhece desde o primeiro segundo ("Motor da história"). Cabelo castanho preso, pele morena, expressão cansada mas firme. O nome muda a cada história; o rosto é sempre o mesmo. A ficha visual dela é a `protagonista`, abaixo.
 
 ## Estilo de render (fixo)
 
@@ -133,7 +133,7 @@ Formato lido pelo código: voz | rate | pitch.
 - Falas têm no máximo 12 palavras. Uma fala por vez; nunca duas falas seguidas sem pelo menos uma frase de
   narração entre elas.
 - No máximo 30% das palavras de cada parte são falas. O resto é narração da protagonista.
-- Nas Partes 1 e 2, o hook ou o cliffhanger é dito pela vilã (a frase cruel que abre ou corta a parte).
+- Na Parte 1, o gancho final é o gatilho anunciado ("Estrutura"); a vilã diz a fala-cova.
 - O que um personagem diz é sempre fala, nunca citação entre aspas dentro da narração ("ele disse: '...'"): na
   narração, a frase sairia na voz da narradora.
 - A narração não contradiz a fala: se a narradora diz que o marido ficou calado, ele não fala na mesma cena.
@@ -226,33 +226,60 @@ autoridades e personagens sem ficha.
 
 ## Formato diálogo
 
-Vale quando o formato é `dialogo` e substitui, nesse formato, as regras de narração em primeira pessoa e de CTA falado.
+Formato padrão do canal. Vale quando o formato é `dialogo` e substitui, nesse formato, as regras de narração em
+primeira pessoa.
 
-- Sem narradora. Cada cena é UMA fala de um personagem, com uma imagem (ou o reuso da imagem de uma fala anterior,
-  para o vai e volta de plano e contraplano). Troca de fala = troca de imagem: é o que dá o ritmo de 2 a 4 segundos.
-- 16 a 22 falas por parte, cada fala com 4 a 12 palavras (110 a 150 palavras por parte). A voz com emoção
-  fala devagar (~1,5 palavra/s medido): 130 palavras dão ~75s. Falas curtas, coloquiais, com interrupções e reações.
-- A primeira linha de cada parte é uma fala, nunca cartela: é o hook, a frase mais chocante, no meio do conflito
-  ("Você vendeu a casa do meu pai?!"). A Parte 1 segue em frente a partir dali: nada de abrir no fim e voltar com
-  "UMA HORA ANTES" (quem ouve uma vez se perde no rebobinar; avaliação de 2026-10-26).
+- Sem narradora. Cada linha é UMA fala de um personagem, com uma imagem (ou o reuso da imagem de uma fala anterior).
+  Troca de fala = troca de imagem: é o que dá o ritmo de 2 a 4 segundos.
+- **Tipo de cada fala** (lido pelo código; decide a imagem e, no modo lipsync, se vira clipe com boca sincronizada):
+  - `[EM CENA]` — mostra quem fala, de frente ou três-quartos. A maioria das falas: mire em ~60% (alvo configurável).
+  - `[CONTRAPLANO: QUEM_REAGE]` — mostra quem ESCUTA reagindo (o deboche batendo no rosto de quem é humilhado; o
+    choque do vilão na revelação). A voz de quem fala fica por cima.
+  - `[APARTE]` — só a protagonista: ela fala para a câmera, em close, olhando para quem assiste. Só na abertura da
+    Parte 1, no fecho da Parte 1 e, opcional, no fecho da Parte 2.
+- Formato da linha: `PAPEL (emoção) [TIPO]: fala` — ex.: `SOGRA (smug) [EM CENA]: ...`,
+  `CUNHADA (laughing) [CONTRAPLANO: PROTAGONISTA]: ...`, `PROTAGONISTA (calm) [APARTE]: ...`.
+- 20 a 28 falas por parte, cada fala com 4 a 15 palavras e uma ideia só (a abertura em aparte tem 20 a 35). A voz com
+  emoção fala devagar (~1,9 palavra/s medido): 150 a 190 palavras dão 75 a 100 s por parte.
 - Cada fala tem a emoção de entrega em inglês curto, só como a voz soa, até 4 palavras ("mocking, condescending",
   "crying, voice breaking", "whispering urgently"). Nada de ação, gesto ou cenário no parêntese ("slapping a paper on
   the table", "holding bottle" estão errados): a voz não interpreta isso; a ação fica para a imagem.
   O texto pode ter, em inglês e com moderação, `<sigh>`, `<gasp>`, `<laugh>`, `<short pause>`.
-- Cartela só marca tempo ou lugar ("3 SEMANAS DEPOIS", "NAQUELA NOITE", "NA FEIRA"), nunca ação ("SOGRA ENTRA NA
-  COZINHA", "ELAS COMEM O DOCE" são narradora disfarçada), e nunca duas seguidas.
-- Conte as falas antes de entregar: menos de 16 ou mais de 22 numa parte é erro, não detalhe.
-- O espectador entende tudo pelas falas: quem é quem, o que está em jogo e a virada. Nada de personagem explicando o óbvio.
-- Partes 1 e 2 terminam na fala do pior momento; o CTA não é falado, vai na cartela final ("CONTINUA... PARTE 2 NO PERFIL").
-- Parte 3 termina na vitória da protagonista ou no choque do antagonista; nada de moral da história.
+- Cartela só marca tempo ou lugar ("NA PORTA DO RESTAURANTE", "NAQUELA NOITE"), nunca ação ("SOGRA ENTRA NA
+  COZINHA" é narradora disfarçada), e nunca duas seguidas. A primeira linha de cada parte é fala, nunca cartela.
+- Conte as falas antes de entregar: menos de 20 ou mais de 28 numa parte é erro, não detalhe.
+- O espectador entende tudo pelas falas: quem é quem, o que está em jogo, a dívida de cada vilão.
+
+## Motor da história (ironia dramática)
+
+Decisão de 2026-11-08 (substitui o motor de mistério, com pistas espalhadas por 3 partes; a bíblia antiga está na tag
+`biblia-misterio-v1` do git). Referência: a novela do fazendeiro humilde humilhado por vendedores numa loja de jatos,
+que no fim pode comprar o jato.
+
+- **O segredo é do PÚBLICO.** A protagonista o revela para a câmera nos primeiros ~10 s (aparte). Os outros
+  personagens não sabem. Toda humilhação que vem depois vira uma "dívida" que o público quer ver paga.
+- **A protagonista é subestimada pela aparência ou pela condição**, mas tem um valor ou poder escondido (é a dona, a
+  herdeira, quem paga as contas, a dona da receita famosa). Ela entra testando: "quero ver como eles tratam...".
+- **Ironia, não mistério**: o prazer não é descobrir o segredo, é ver cada vilão cavar a própria cova sem saber.
+  Nada de pistas plantadas para o público decifrar.
+- **Tema frutas: a aparência enganosa nasce da natureza da fruta ou do legume do elenco.** A Chuchu é "sem gosto",
+  "aguada", "barata", "dá em qualquer cerca", e mesmo assim é o que vale ali (o doce famoso, a colheita que sustenta,
+  a terra). Outros exemplos, se um dia o elenco crescer: mandioca e batata sujas de terra, coco duro por fora,
+  abacaxi espinhoso, maracujá enrugado.
 
 ## Os 3 arquétipos
 
-1. A Herança — morre o pai/avô; a família tenta passar a perna na protagonista; ela descobre um testamento, uma dívida ou um segredo que inverte o jogo.
-2. A Sogra — casamento sabotado, humilhação na frente da família; a protagonista descobre o que a sogra esconde, ou o marido finalmente escolhe um lado.
-3. O Segredo — filho escondido, exame de DNA, traição antiga; a verdade vem à tona e reorganiza a família.
+Continuam como cenário do conflito (onde e com quem a protagonista é humilhada); o segredo é sempre do público.
 
-Arco emocional obrigatório: injustiça → sofrimento silencioso → virada → justiça/karma. Nunca termina sem a protagonista vencer (mesmo que a vitória seja só a verdade vir à tona).
+1. A Herança — a família trata a protagonista como a pobre da casa na partilha ou no velório; o público sabe que ela
+   é quem herdou, quem comprou a terra ou quem pagou tudo.
+2. A Sogra — a sogra e a família do marido humilham a nora na frente de todos; o público sabe que ela é a dona do
+   lugar, quem sustenta a casa ou quem tem o que eles querem.
+3. O Segredo — a protagonista guarda um fato que muda tudo (é a médica, a juíza, a dona da empresa, a mãe biológica);
+   o público sabe desde o aparte; os outros descobrem na revelação.
+
+Arco emocional obrigatório: segredo contado ao público → humilhação em escada → gatilho anunciado → revelação →
+pagamento de cada vilão. Nunca termina sem a protagonista vencer.
 
 ## Tipos de justiça
 
@@ -266,33 +293,55 @@ Toda história usa um tipo principal, diferente do tipo das 2 histórias anterio
 - `marido_escolhe_lado` — O marido escolhe um lado (ele finalmente defende a protagonista e rompe com quem a humilhava)
 - `karma_social` — Karma social (o vilão perde dinheiro, status e quem o apoiava)
 
-## Estrutura de cada parte (60 a 90 segundos)
+## Estrutura (exatamente 2 partes, 75 a 100 s cada)
 
-| Tempo   | Bloco              | Função                                                                 |
-|---------|--------------------|------------------------------------------------------------------------|
-| 0–3s    | Hook               | Começa no meio do conflito, com fala direta e concreta.                |
-| 3–15s   | Contexto           | Quem sou, onde estou, o que está em jogo. Rápido.                      |
-| 15–50s  | Escalada           | Duas ou três humilhações/descobertas em sequência.                     |
-| 50–75s  | Virada             | Uma informação nova muda a leitura de tudo.                            |
-| 75–90s  | Cliffhanger + CTA  | Corta no pior momento possível. CTA fixo + pergunta de engajamento.    |
+Parte 1 e Parte 2 são postadas no mesmo dia (a Parte 2 logo depois). Cada parte passa de 1 minuto (monetização).
+Blocos (lidos pelo código para trilha, câmera e movimento): entre parênteses.
 
-Cada história tem 3 partes. Parte 1 e 2 são postadas no mesmo dia; Parte 3 no dia seguinte.
+**Parte 1**
+1. **Abertura em aparte** (até ~10 s, 20 a 35 palavras; `contexto`): a protagonista fala para a câmera quem é, o
+   segredo e o que vai testar ("quero ver como eles..."). Começa concreta: objeto, lugar ou número na primeira frase.
+2. **Humilhação em escada** (`escalada`): 3 antagonistas (ou 3 degraus), cada um mais cruel e com mais autoridade
+   que o anterior.
+3. **Fala-cova**: pelo menos 1 fala em que um vilão zomba justamente da verdade secreta ("Gente como você nunca vai
+   ser dona de nada aqui"). É a fala que o público mais quer ver cobrada.
+4. **A protagonista não revida com insulto**: fica firme e digna; pede respeito.
+5. **Gatilho anunciado, não mostrado** (`virada`): algo que garante a virada está a caminho (uma ligação, uma
+   chegada, um documento). A parte termina ANTES do prazer.
+6. **Fecho em aparte** (`cliffhanger`): a protagonista fala para a câmera uma pergunta de opinião + "comenta parte
+   dois pra ver...".
 
-Palavras por parte: 170 a 230, contando CTA e pergunta final, que também são narrados (voz Francisca medida a ~2,8 palavras/segundo: 170–230 palavras ≈ 61–82s).
+**Parte 2**
+1. Abre retomando a tensão em 1 fala (`escalada`), sem resumo.
+2. Mais 1 degrau curto de humilhação antes da revelação (`escalada`).
+3. **Revelação** (`virada`).
+4. **Pagamento** (`desfecho`): cada vilão paga pela PRÓPRIA fala, com retorno à humilhação específica que fez
+   (callback de palavras da Parte 1). Ordem: do menor para o maior vilão.
+5. **Fecho** (`desfecho`) numa imagem concreta de vitória; sem moral. Aparte final opcional (pergunta de opinião),
+   sem pedido de parte seguinte.
+
+Formato narração (alternativo): as mesmas 2 partes, 195 a 260 palavras por parte (voz Francisca, ~2,6 palavras/s).
+
+## Simplicidade (régua obrigatória)
+
+- No máximo 4 personagens com fala; 1 ou 2 cenários; a premissa cabe numa frase.
+- No máximo 1 valor em dinheiro na história.
+- Falas de 4 a 15 palavras, uma ideia por fala; deboches concretos e citáveis ("tem certeza que não tá procurando a
+  rodoviária?").
+- Mantém: mostrar não dizer, frases proibidas, falas com personalidade, vilã com motivo, queda com resistência, nada
+  de polícia salvo a regra de "Tipos de justiça".
 
 ## Regras de escrita
 
-Diagnóstico de 2026-10-26 (Dona Pimenta x referências transcritas no acervo): o roteiro esticava uma virada só por 3
-partes e enchia o tempo com frase de sentimento. Estas regras valem para os dois formatos e são a régua da revisão.
+Valem para os dois formatos e são a régua da revisão, junto com "Motor da história", "Estrutura" e "Simplicidade".
+(2026-10-26: o roteiro enchia o tempo com frase de sentimento; 2026-11-08: motor de ironia dramática.)
 
-- **Cada parte é uma mini-história com a própria virada**: um fato novo que muda o que a protagonista (e o público)
-  achava que estava acontecendo. Três partes = pelo menos três viradas. Nunca encher tempo com sentimento.
+- **Cada degrau traz uma humilhação nova e concreta**, mais pesada que a anterior. Nunca encher tempo com sentimento.
 - **Mostrar, não dizer.** A emoção vem de ação física, objeto, detalhe ou silêncio ("Liguei pro Pimentão. Caixa postal.
   Liguei de novo. Caixa postal."), nunca de nomear o sentimento ("meu coração se partiu"). Ver "Frases proibidas".
 - **Concreto e com número.** Valor em reais, hora, dia, prazo, lugar, objeto ("Mil e oitocentos reais", "Na sexta, às
-  seis", "três viagens por sábado"). O público precisa saber, na Parte 1, o que a protagonista perde se perder.
-  **No máximo dois valores em dinheiro na história inteira**, sempre ditos com o mesmo número: quem ouve uma vez não
-  guarda cento e vinte mil, oitenta mil, trinta mil e dois mil e duzentos.
+  seis", "três viagens por sábado"). **No máximo um valor em dinheiro na história inteira** ("Simplicidade"),
+  sempre dito com o mesmo número: quem ouve uma vez não guarda cento e vinte mil, oitenta mil e trinta mil.
 - **Claro ao ouvir uma vez.** Palavras do dia a dia de uma família simples; nada de jargão de empresa, banco, lei ou
   máquina (patente, CNPJ, hipoteca, contrato de exclusividade, inspeção, rotor). No máximo UM detalhe por frase: "Ela
   mastigava chiclete sentada na minha mesa" é bom; "mastigava chiclete de uva sentada na minha mesa suja" é demais.
@@ -302,31 +351,27 @@ partes e enchia o tempo com frase de sentimento. Estas regras valem para os dois
   humilhar, expulsar, confessar), não química, máquina ou burocracia. A característica da fruta é o gatilho, não a
   aula: aparece no que o personagem sente ou faz ("Ai! Essa tampa arde. Deve ser o tempero."), nunca explicada em voz
   alta ("pimentão doce desmaia com pimenta forte", "o chuchu sugou o veneno").
-- **Confissão com resistência**: quem é pego nega ou desconversa ao menos uma vez antes de ceder. Confessar na
-  primeira pergunta (ou gritar o próprio motivo: "Eu devo oitenta mil de aposta!") é fraco.
+- **Queda com resistência**: na revelação, o vilão duvida, ri ou desconversa ao menos uma vez antes de cair.
+  Cair na primeira frase (ou confessar o próprio motivo aos gritos) é fraco.
 - **Criança ou bebê só mencionado**: pode existir na história (gravidez, filho), mas nunca está presente na cena nem
   aparece em imagem (ver "O que NUNCA fazer"); a cena mostra os adultos ou um objeto (sapatinho, berço vazio, exame).
 - **A vilã tem motivo e plano** (inveja, dívida, medo de perder o filho, ganância) e é esperta: o plano dela quase dá
   certo. Vilã só malvada, sem razão, é fraca.
-- **Toda virada é plantada.** Antes de cada revelação o público viu pelo menos uma pista (um objeto, um gesto, uma fala
-  estranha) que só faz sentido depois. Revelação que aparece do nada (ex.: "ele está desempregado" só na Parte 3) é
-  proibida.
-- **Gancho final (Partes 1 e 2) é um fato novo**, dito de preferência por outro personagem, que piora tudo ou vira o
-  jogo ("Já vendi. E quem assinou o recibo foi você."). Nunca anunciar o que vai acontecer ("ela vai pagar caro",
-  "eu ia mostrar quem manda").
-- **Prova e justiça criativas**: a prova nasce de algo plantado na história. Nada de "pasta de documentos" ou
-  "extratos guardados em segredo" aparecendo na hora certa.
+- **A revelação é a que o público já conhece** (o segredo do aparte), nunca um fato novo tirado do bolso na Parte 2.
+  O que surpreende é COMO cai e a cara de quem cai.
+- **O gatilho é anunciado, não mostrado**: a Parte 1 termina sabendo que a virada vem ("a dona já chegou", "o carro
+  da escritura está na porta"), antes do prazer. A protagonista não anuncia vingança ("eles vão pagar caro").
+- **Pagamento com callback**: cada vilão é cobrado com as PRÓPRIAS palavras da Parte 1 ("Fornecedor entra pelos
+  fundos, não é, Biquinho?"), do menor para o maior. Nada de "pasta de documentos" fazendo o trabalho sozinha.
 - **Ritmo de série**: frases de 3 a 12 palavras; repetição dramática; tempo marcado ("Na quarta, ..."); cada frase
   traz informação nova. Cena é um momento encenado (quem, onde, o que faz, o que diz), não resumo de dias.
 - **Falas com personalidade**: cada personagem fala de um jeito (a vilã com ironia e "querida"; o marido com desculpa
   e diminutivo). Toda fala carrega conflito ou informação; nada de "oi, tudo bem".
-- **Tema frutas: a premissa usa a natureza da fruta ou do legume** (folha que cresce de novo, pimenta que arde, cebola
-  que faz chorar, milho que estoura, abóbora que vira doce, coco que é duro por fora). Referência: no vídeo de 236 s
-  do @novelinhafrute, o marido come as folhas da esposa coentro para ficar forte e vende a "fórmula"; a justiça vem da
-  última folha. Não é uma história humana com fantasia de fruta.
-- **Parte 3** fecha usando a pista plantada e termina na vitória concreta ou na cara de choque do antagonista, sem moral
-  da história. **Justiça completa**: tudo o que a protagonista perdeu (dinheiro, casa, nome, dívida) volta ou fica
-  claramente resolvido; nenhuma ponta solta.
+- **Tema frutas: a aparência enganosa usa a natureza da fruta ou do legume** ("Motor da história"): a Chuchu
+  "sem gosto", "aguada", "barata" é justamente o que vale. Aparece no deboche dos vilões ("Vai pagar com o quê? Com
+  chuchu?") e no pagamento, nunca explicada como aula. Não é uma história humana com fantasia de fruta.
+- **A Parte 2** termina na vitória concreta ou na cara de choque do maior vilão, sem moral da história. **Justiça
+  completa**: toda humilhação da Parte 1 é paga; nenhuma ponta solta.
 
 ### Frases proibidas
 
@@ -356,61 +401,51 @@ sem maiúsculas):
 - sem acreditar no que via
 - meu mundo desabou
 
-### Exemplo de ritmo (não reutilize fatos, objetos, nomes ou falas)
+### Exemplo de ritmo (não reutilize fatos, objetos, lugares, nomes ou falas)
 
-Mesma Parte 1 nos dois formatos, só para mostrar o ritmo e as regras acima (199 palavras na narração; 19 falas no
-diálogo, que começa no meio do conflito e segue em frente, sem rebobinar).
-
-Narração com falas:
-
-```
-SOGRA: Essa carretinha agora é da minha família, Chuchu!
-Mil e oitocentos reais. Um ano inteiro vendendo doce de abóbora na feira, moeda por moeda.
-A carretinha era o meu emprego. Antes dela, eu carregava as caixas nas costas, três viagens por sábado.
-No primeiro sábado com ela, vendi o dobro.
-Dona Pimenta passou pela banca, contou as caixas vazias com o dedo e sorriu.
-SOGRA: E quanto isso rende por mês, hein, querida?
-Eu respondi. Ela anotou num papelzinho e guardou na bolsa.
-Na quarta, o Pimentão me pediu a chave reserva.
-MARIDO: É só pra mãe dar uma volta, Chu.
-Eu dei. Eu sempre dava.
-Na sexta, cheguei da colheita às seis. O quintal estava vazio. Só a marca dos pneus na lama.
-Dona Abóbora veio correndo, de chinelo trocado.
-ALIADA: Engataram na caminhonete e saíram pra cidade com pressa!
-Liguei pro Pimentão. Caixa postal. Liguei de novo. Caixa postal.
-Às oito, ele entrou em casa assobiando. A minha chave reserva estava pendurada no chaveiro da mãe dele.
-Antes que eu abrisse a boca, Dona Pimenta parou na porta e jogou um papel dobrado em cima da mesa.
-SOGRA: Já vendi. E quem assinou o recibo foi você.
-```
-
-Diálogo (sem narradora):
+Parte 1 no formato diálogo com o motor novo: aparte de abertura com o segredo, escada (cunhada → marido → sogra),
+fala-cova, sem revide, gatilho anunciado e fecho em aparte. 20 falas: 13 em cena (65%), 5 contraplanos, 2 apartes.
+Restaurante, aniversário e "dona nova" são deste exemplo: não use nas histórias.
 
 ```
-PROTAGONISTA (panicked): Pimentão, cadê a minha carretinha?!
-MARIDO (mumbling, evasive): A mãe pegou emprestado, Chu.
-PROTAGONISTA (breathless): Mil e oitocentos reais! Um ano de doce de abóbora!
-MARIDO (dismissive): É só uma volta. Ela devolve.
-PROTAGONISTA (shaky, pleading): Atende, Dona Pimenta... atende!
-PROTAGONISTA (whispering): Caixa postal. De novo.
-CARTELA: NO QUINTAL
-ALIADA (out of breath): Chuchu! Engataram na caminhonete e foram pra cidade!
-PROTAGONISTA (wary): A minha sogra nem dirige, Dona Abóbora.
-ALIADA (worried): Tinha um homem de chapéu no volante.
-CARTELA: NAQUELA NOITE
-MARIDO (too casual): Chegou cedo, amor? Janta pronta?
-PROTAGONISTA (cold): Cadê a chave reserva da carretinha?
-MARIDO (hesitant): Tá... com a mãe. Ela pediu.
-PROTAGONISTA (sharp): E você deu, sem me perguntar.
-SOGRA (fake sweet): Boa noite, querida. Vendeu bem no sábado?
-PROTAGONISTA (cold, steady): Cadê a minha carretinha, Dona Pimenta?
-SOGRA (smug): Aquela carretinha agora é da minha família.
-PROTAGONISTA (furious): Eu paguei cada moeda!
-SOGRA (smug, final): Já vendi, querida. E quem assinou foi você.
-PROTAGONISTA (horrified, whispering): Essa assinatura... é a minha?
+PROTAGONISTA (calm, amused) [APARTE]: Esse restaurante é meu desde ontem, e ninguém da família sabe. Hoje é o aniversário da minha sogra aqui. Eu vim com a roupa da roça, só pra ver.
+CARTELA: NA PORTA DO RESTAURANTE
+CUNHADA (mocking) [EM CENA]: Chuchu? Fornecedor entra pelos fundos, querida.
+PROTAGONISTA (calm) [EM CENA]: Eu vim pro aniversário da sua mãe, Biquinho.
+CUNHADA (laughing) [EM CENA]: Com terra no vestido? Vai sujar o tapete novo.
+PROTAGONISTA (steady) [CONTRAPLANO: CUNHADA]: Eu limpo os pés. Me dá licença?
+CARTELA: NA MESA
+MARIDO (embarrassed, whispering) [EM CENA]: Chu, senta ali no canto, perto da cozinha.
+PROTAGONISTA (quiet) [EM CENA]: No canto, Pimentão? Eu sou sua esposa.
+MARIDO (nervous) [CONTRAPLANO: PROTAGONISTA]: A mãe convidou gente importante hoje, amor.
+SOGRA (cold, smug) [EM CENA]: Deixa ela, filho. Chuchu combina com cozinha.
+CUNHADA (giggling) [CONTRAPLANO: PROTAGONISTA]: Pelo menos lá ninguém repara no cheiro de horta.
+SOGRA (fake sweet) [EM CENA]: Pede só água, querida. Aqui a conta é de gente grande.
+PROTAGONISTA (polite) [CONTRAPLANO: SOGRA]: Eu posso pedir o que eu quiser, Dona Pimenta.
+SOGRA (laughing) [EM CENA]: Vai pagar com o quê? Com chuchu?
+MARIDO (weak) [CONTRAPLANO: PROTAGONISTA]: Mãe... todo mundo tá olhando.
+SOGRA (cold, final) [EM CENA]: Gente como você nunca vai ser dona de nada aqui.
+PROTAGONISTA (dignified) [EM CENA]: Eu só peço respeito. Hoje é o seu dia.
+SOGRA (dismissive) [EM CENA]: Respeito se compra, querida. E você não tem troco.
+CUNHADA (excited) [EM CENA]: Mãe! A dona nova do restaurante vai passar nas mesas agora.
+SOGRA (delighted) [EM CENA]: Então chama ela aqui. Quero mostrar quem manda na família.
+PROTAGONISTA (calm, amused) [APARTE]: Ela quer conhecer a dona. E você, no meu lugar, o que faria? Comenta parte dois pra ver a cara dela.
+```
+
+Como a Parte 2 paga as dívidas (trecho; do menor para o maior vilão, com as palavras da Parte 1):
+
+```
+SOGRA (frozen) [EM CENA]: Você? A dona? Isso só pode ser piada.
+PROTAGONISTA (calm) [EM CENA]: Fornecedor entra pelos fundos, não é, Biquinho? Hoje a cozinha é sua.
+CUNHADA (shocked) [CONTRAPLANO: PROTAGONISTA]: Chuchu... era brincadeira.
+PROTAGONISTA (steady) [EM CENA]: Respeito se compra, Dona Pimenta? Então a conta de hoje é sua.
 ```
 
 ## Regras de hook (primeiros 3 segundos)
 
+- **Exceção da abertura em aparte**: a primeira fala da Parte 1 é o aparte da protagonista (20 a 35 palavras,
+  "Estrutura"); as regras de tamanho abaixo não valem para ela, mas ela continua começando concreta (objeto, lugar
+  ou número) e contando o segredo. As regras abaixo valem para a primeira fala da Parte 2 e para a narração.
 - Nunca começar com "Oi, gente" ou apresentação.
 - No máximo 9 palavras (~3 segundos de voz). Uma frase só, com imagem concreta: objeto + ação + pessoa. O que vier depois já é contexto.
   - Bom: "Minha sogra jogou meu bolo de casamento no lixo." (9 palavras)
@@ -423,7 +458,8 @@ PROTAGONISTA (horrified, whispering): Essa assinatura... é a minha?
   - Bom: "Minha sogra levou a carretinha que EU paguei." (objeto + quem pagou: quem fica com ela?)
   - Fraco: "Minha sogra sempre foi uma pessoa difícil." (sem objeto, sem pergunta)
 - **Imagem do hook = ação física no auge**, algo acontecendo (puxando, jogando, arrancando, gritando com o
-  dedo apontado), nunca pose ou personagem parado olhando. É o primeiro quadro do vídeo.
+  dedo apontado), nunca pose ou personagem parado olhando. É o primeiro quadro do vídeo. Na abertura em aparte, o
+  close da protagonista olhando para a câmera, no lugar onde a história acontece.
 - **Pergunta na tela** (`pergunta_tela` de cada parte): até 6 palavras, termina em "?", é a dúvida que o hook
   abre, sem entregar a resposta nem a virada. Fica no alto da tela nos 3 primeiros segundos; convida a
   "adivinhar" e a ficar até o fim (o vídeo de 2,9 mi do acervo é só uma pergunta na tela + promessa de
@@ -434,22 +470,20 @@ PROTAGONISTA (horrified, whispering): Essa assinatura... é a minha?
 
 ## CTA (fim de cada parte)
 
-Final enxuto (2026-10-25): **o cliffhanger é a última fala da parte**. Depois dele, só uma voz curta e a cartela;
-nada de pergunta falada (a tensão cai bem onde se decide assistir até o fim).
+Motor de ironia dramática (2026-11-08): o fecho é FALADO pela protagonista, em aparte para a câmera.
 
-Variante A (padrão): voz "Parte 2 no perfil." + cartela "CONTINUA... / PARTE 2 NO PERFIL".
-Variante B (teste): voz "Comenta JUSTIÇA pra Parte 2." + cartela "CONTINUA... / COMENTA JUSTIÇA".
-A pergunta de opinião ("Você perdoaria?", "Quem está errado aqui?", "O que você faria no meu lugar?") vai na
-legenda do post e no comentário fixado, não na voz.
-
-Parte 3 fecha a história no desfecho, sem voz depois; o convite "Se você passou por algo parecido, comenta aqui."
-vai no post e no comentário fixado.
-O desfecho da Parte 3 termina numa imagem concreta da vida nova da protagonista, nunca em provérbio ou moral ("a justiça tarda mas não falha", "a mentira tem perna curta").
+- **Parte 1**: termina no aparte — uma pergunta de opinião + "comenta parte dois pra ver..." ("E você, no meu lugar,
+  o que faria? Comenta parte dois pra ver a cara dela."). Depois, só a cartela "CONTINUA... / PARTE 2 NO PERFIL".
+- **Parte 2**: termina na imagem concreta de vitória; aparte final opcional só com a pergunta de opinião, sem pedir
+  parte seguinte. Nada de provérbio ou moral ("a justiça tarda mas não falha", "a mentira tem perna curta").
+- A `pergunta_engajamento` continua indo também na legenda do post e no comentário fixado.
+- Formato narração (alternativo): a voz curta do código depois do gancho ("Parte 2 no perfil." ou "Comenta JUSTIÇA
+  pra Parte 2.") continua valendo.
 
 ## Identidade visual
 
 - Animação 3D estilizada (ver "Estilo de render"), luz quente, cenários brasileiros: cozinha de casa de interior, varanda, igreja, cartório, hospital, quintal com varal. Os cenários também são 3D: nada de foto de fundo.
-- Uma imagem por cena; 6 a 9 cenas por parte, mais a imagem do hook.
+- Formato diálogo: uma imagem por fala (ou o reuso da imagem de uma fala anterior). Narração: 6 a 9 cenas por parte, mais a imagem do hook.
 - Legendas grandes, sincronizadas, centralizadas.
 - Nunca mostrar logotipos, marcas, rostos de pessoas reais nem personagens de estúdios de animação existentes (o estilo é "de animação", os personagens são nossos).
 
@@ -492,7 +526,9 @@ O prompt de imagem inclui o enquadramento do bloco da cena (em inglês, como aba
 | Escalada | antagonista: "low angle shot"; protagonista: "high angle shot" | zoom-in lento |
 | Virada (prova, objeto) | "extreme close-up insert shot of the object" | zoom-in lento no objeto |
 | Cliffhanger | "tight close-up on the face reaction" | zoom-in curto e para |
-| Desfecho (Parte 3) | "wide shot, golden hour light, protagonist standing tall" | zoom-out lento |
+| Desfecho (Parte 2) | "wide shot, golden hour light, protagonist standing tall" | zoom-out lento |
+| Aparte (tipo da fala) | "close-up, the protagonist looks straight into the camera, calm knowing expression" | zoom-in bem lento |
+| Contraplano (tipo da fala) | "reaction shot of the listener" + a reação | o do bloco |
 
 ## Trilhas
 
