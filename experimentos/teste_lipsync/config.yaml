@@ -1,0 +1,75 @@
+# Teste isolado de lip-sync em personagem-fruta 3D, separando voz e vídeo (2026-11-08).
+# Mesmo áudio em todas as rotas. Preços conferidos nas páginas da WaveSpeed em 2026-11-08 (URL em "fonte").
+
+teto_usd: 2.00
+espera_max_min: 15
+consulta_s: 5
+
+# ---------------------------------------------------------------- áudio (gerado uma vez: --audio; grátis)
+# Gemini TTS da esteira (gerar_voz.sintetizar_gemini): aceita voz fixa pelo nome. A voz da sogra vem da bíblia
+# (seção "Vozes do diálogo (Gemini TTS)"); "voz" abaixo sobrepõe se preenchida.
+fala: "Essa herança nunca foi sua, e você sabe muito bem disso."
+estilo_fala: "dramatic, cold and accusing, slow and deliberate"
+papel_voz: sogra
+voz: ""
+palavras_por_segundo_estimado: 2.0   # só para o dry-run antes de existir o áudio (Gemini TTS mediu 1,8-2,3)
+
+# ---------------------------------------------------------------- imagens (9:16, 720x1280)
+imagem_1: ../../historias/assets/personagens/frutas/sogra.jpg     # a mesma do teste anterior (recortada para 9:16)
+imagem_saida: [720, 1280]
+imagem_2:   # variação gerada pela esteira de imagens (gerar_imagens.gerar_imagem), com a imagem 1 de referência
+  modelo: gemini-3.1-flash-lite-image
+  custo_usd: 0.034
+  prompt: >-
+    3D animated movie character, the same elderly red chili pepper woman as the reference (curled green stem with a
+    grey hair bun, round gold glasses, burgundy cardigan with a gold brooch), medium close-up from the chest up,
+    facing the camera, mouth slightly open mid-sentence with clearly defined lips and teeth visible, neutral serious
+    expression, plain light grey studio background, soft even lighting, vertical 9:16, still from a high-quality 3D
+    animated feature film, no text, no logos
+
+# ---------------------------------------------------------------- rotas (todas via WaveSpeed)
+rota_g:   # imagem + áudio -> vídeo falando
+  rotulo: "G: InfiniteTalk 480p"
+  id: wavespeed-ai/infinitetalk
+  fonte: https://wavespeed.ai/models/wavespeed-ai/infinitetalk
+  preco_por_s: 0.03          # 480p; cobra a duração da mídia arredondada para cima, mínimo 3 s
+  minimo_s: 3
+  params: {resolution: "480p", seed: 42}
+  prompt: "The character speaks the line with natural, clearly visible mouth movements, small head movements, same face and style."
+
+rota_h:   # vídeo sem áudio (Wan 2.2) -> lip-sync com o áudio
+  rotulo_video: "Wan 2.2 i2v 480p"
+  id_video: wavespeed-ai/wan-2.2/i2v-480p
+  fonte_video: https://wavespeed.ai/models/wavespeed-ai/wan-2.2/i2v-480p
+  duracoes_video: [5, 8]     # só estas; usa a menor que cubra a fala
+  preco_video: {5: 0.15, 8: 0.24}
+  prompt_video: >-
+    The character looks at the camera with a serious expression and subtle natural head and shoulder movement,
+    mouth relaxed, she is about to speak. Static camera, plain background, same face and style, no text.
+  negative_prompt: "text, subtitles, extra people, human face, distorted face"
+  lipsync: latentsync        # latentsync | kling
+  lipsync_modelos:
+    latentsync:
+      rotulo: "LatentSync"
+      id: bytedance/latentsync
+      fonte: https://wavespeed.ai/models/bytedance/latentsync
+      preco_por_s: 0.03      # US$ 0,15 por 5 s de áudio, mínimo 3 s
+      minimo_s: 3
+      lado_minimo_px: 0      # sem limite declarado
+    kling:
+      rotulo: "Kling LipSync"
+      id: kwaivgi/kling-lipsync/audio-to-video
+      fonte: https://wavespeed.ai/models/kwaivgi/kling-lipsync/audio-to-video
+      preco_por_s: 0.03      # cobra a duração do áudio, mínimo 3 s
+      minimo_s: 3
+      lado_minimo_px: 720    # só aceita 720p a 1080p: o vídeo do Wan (480p) é ampliado para 720x1280 antes
+
+# ---------------------------------------------------------------- referência sem custo: MiniMax H3 do teste anterior
+referencias:
+  - rotulo: "Ref: MiniMax H3 take 1"
+    arquivo: "~/Library/CloudStorage/GoogleDrive-juliano.cesarsilv@gmail.com/Meu Drive/Projetos/Novelinhas/testes_modelos_video/2026-11-07_1458/minimax_h3_ow_take1.mp4"
+  - rotulo: "Ref: MiniMax H3 take 2"
+    arquivo: "~/Library/CloudStorage/GoogleDrive-juliano.cesarsilv@gmail.com/Meu Drive/Projetos/Novelinhas/testes_modelos_video/2026-11-07_1458/minimax_h3_ow_take2.mp4"
+
+drive: "~/Library/CloudStorage/GoogleDrive-juliano.cesarsilv@gmail.com/Meu Drive/Projetos/Novelinhas/testes_lipsync"
+fonte_legenda: /System/Library/Fonts/Supplemental/Arial Bold.ttf
