@@ -73,6 +73,7 @@ MAX_HISTORICO_NOMES = 10   # nomes das últimas N histórias não se repetem
 JANELA_JUSTICA = 2         # bíblia: tipo de justiça diferente das 2 anteriores; polícia no máx. 1 a cada 3
 
 BLOCOS = ["contexto", "escalada", "virada", "cliffhanger", "desfecho"]
+TIPOS_FALA = ["em_cena", "contraplano", "aparte"]   # bíblia, "Formato diálogo" (decide a imagem e o lip-sync)
 TEMAS = ["realista", "frutas"]          # fichas visuais na bíblia: "Fichas visuais" / "Fichas visuais frutas"
 FORMATOS = ["narracao", "dialogo"]      # bíblia: "Formato diálogo"
 
@@ -288,6 +289,9 @@ def montar_esquema_dialogo(papeis: list[str], justicas: list[str]) -> dict:
         "falante": {"type": "string", "enum": papeis + ["figurante"]},
         "fala": texto,
         "emocao": {"type": "string", "description": "entrega da fala em inglês curto, ex.: 'mocking, condescending'"},
+        "tipo": {"type": "string", "enum": TIPOS_FALA,
+                 "description": "em_cena: a imagem mostra quem fala; contraplano: mostra quem reage; aparte: a protagonista olhando para a câmera"},
+        "reage": {"type": "string", "description": "papel de quem reage no contraplano; vazio nos outros tipos"},
         "bloco": {"type": "string", "enum": BLOCOS},
         "reusar_imagem": {"type": "integer", "minimum": 0,
                           "description": "número de uma cena ANTERIOR desta parte cuja imagem se repete (plano e contraplano); 0 = imagem nova"},
@@ -567,14 +571,18 @@ Regras de saída:
   de 60 segundos e não monetiza.
 - A história inteira se entende só pelas falas: os personagens se chamam pelo nome, reagem, interrompem,
   revelam. Ninguém narra. Sem fala de "pensamento".
-- A cena 1 de cada parte é o hook: a fala mais chocante, no meio do conflito. Na Parte 2 e 3 ela retoma
-  o corte da parte anterior.
+- Motor de ironia dramática ("Motor da história" e "Estrutura" da bíblia): a Parte 1 abre com o APARTE da
+  protagonista contando o segredo para a câmera e fecha com outro aparte (pergunta + "comenta parte dois pra ver...");
+  a Parte 2 abre retomando a tensão em 1 fala e termina no pagamento e na imagem de vitória.
+- "tipo" de cada fala: "em_cena" (a imagem mostra quem fala), "contraplano" (a imagem mostra quem escuta reagindo;
+  "reage" = papel de quem reage) ou "aparte" (só a protagonista, olhando para a câmera). Nos outros tipos, "reage" = "".
 - "cartela_antes": só quando o tempo pula ("3 SEMANAS DEPOIS", "NAQUELA NOITE"), em maiúsculas; senão "".
-- Imagem: a cena mostra quem fala (close ou plano médio) ou a reação de quem ouve. Para o vai e volta
-  de plano e contraplano, "reusar_imagem" = número de uma cena ANTERIOR da mesma parte cuja imagem se
-  repete (aí "prompt_imagem" fica vazio). Use imagem nova (reusar_imagem = 0) quando muda o
-  enquadramento, o lugar ou a ação; reuse quando o mesmo personagem volta a falar no mesmo plano.
-  Mire em 9 a 12 imagens novas por parte.
+- Imagem pelo tipo: "em_cena" mostra QUEM FALA, de frente ou três-quartos, boca visível (close ou plano médio);
+  "contraplano" mostra QUEM REAGE ("personagens" = o papel de "reage"; quem fala fica fora da imagem); "aparte" é
+  close-up da protagonista olhando direto para a câmera ("close-up, she looks straight into the camera"). Para o vai e
+  volta, "reusar_imagem" = número de uma cena ANTERIOR da mesma parte cuja imagem se repete (aí "prompt_imagem" fica
+  vazio): reuse quando o mesmo personagem volta no mesmo plano; imagem nova (0) quando muda o enquadramento, o lugar
+  ou a ação. Mire em 10 a 14 imagens novas por parte.
 - "personagens": ids das fichas que APARECEM na imagem, separados por vírgula, no máximo {MAX_PERSONAGENS_IMAGEM}.
 - "prompt_imagem" (INGLÊS): começa com a ficha visual de cada papel em "personagens", copiada EXATAMENTE
   da seção "{secao_fichas(tema)}" e na mesma ordem; depois o enquadramento do bloco (tabela "Direção de câmera");
@@ -587,10 +595,10 @@ Regras de saída:
 - "bloco": o bloco da estrutura a que a fala pertence ({", ".join(BLOCOS)}).
 - "personagens" (da história): todos os personagens que falam ou são citados, com "papel" e "nome".
   "tipo_justica" (lista da bíblia) e "envolve_policia" como na bíblia.
-- "plano_da_virada" (não é falado): em 2 a 4 frases, o segredo, a prova e como a justiça acontece.
-  Escreva-o antes das partes e mantenha os MESMOS fatos nas 3 partes.
-- Partes 1 e 2 terminam na fala do pior momento. A Parte {TOTAL_PARTES} termina na vitória da protagonista
-  ou no choque do antagonista. Ninguém fala CTA ("parte 2 no perfil"): isso vai na cartela, pelo código.
+- "plano_da_virada" (não é falado): em 2 a 4 frases, o segredo do público, o gatilho, a revelação e como cada
+  vilão paga. Mantenha os MESMOS fatos nas {TOTAL_PARTES} partes.
+- "bloco" pela "Estrutura" da bíblia: Parte 1 = abertura "contexto", escada "escalada", gatilho "virada", fecho
+  "cliffhanger"; Parte 2 = retomada e degrau "escalada", revelação "virada", pagamento e vitória "desfecho".
 - "pergunta_tela": pergunta de até {MAX_PALAVRAS_PERGUNTA_TELA} palavras, terminada em "?", que fica no alto da tela
   nos 3 primeiros segundos: a dúvida que a primeira fala abre, sem entregar a resposta (regras de hook da bíblia).
 - "pergunta_engajamento": pergunta de opinião curta para os comentários (vai na legenda do post).
@@ -712,6 +720,7 @@ def exemplo_dry_run_dialogo(arquetipo: str, fichas: dict[str, str], estilo_cena:
             cenas.append({
                 "cartela_antes": "NAQUELA NOITE" if i == 8 else "", "falante": falante, "fala": fala,
                 "emocao": emocao, "bloco": "escalada" if i < 8 else "virada", "reusar_imagem": reusar,
+                "tipo": "contraplano" if i % 4 == 0 else "em_cena", "reage": "protagonista" if i % 4 == 0 else "",
                 "personagens": falante if ficha else "",
                 "prompt_imagem": "" if reusar else f"{ficha}, medium close-up, speaking, humble rural house kitchen, {fim}",
             })
@@ -793,7 +802,9 @@ def resolver_reuso(roteiro: dict) -> list[str]:
 def montar_segmentos_dialogo(parte: dict) -> list[dict]:
     """Formato diálogo: cada fala é um segmento, sobre a imagem da própria cena ou da reusada."""
     return [{"tipo": "fala", "texto": c["fala"], "cena": c["imagem"], "falante": c["falante"],
-             "emocao": c.get("emocao", ""), "cartela": c.get("cartela_antes", "").strip()}
+             "emocao": c.get("emocao", ""), "cartela": c.get("cartela_antes", "").strip(),
+             # motor de ironia: em_cena / contraplano / aparte (sem o campo: roteiro antigo, tratado como em_cena)
+             "tipo_fala": c.get("tipo") or "em_cena", "reage": c.get("reage") or ""}
             for c in parte["cenas"]]
 
 
@@ -1255,6 +1266,7 @@ def main() -> int:
                 avisos.append(f"Parte {p['numero']}: a conversão mudou o texto aprovado ({f:.0%} igual)")
     avisos_sim, resumo_sim = comparar_com_anteriores(roteiro, anteriores)
     avisos += avisos_sim
+    avisos = list(dict.fromkeys(avisos))   # o texto e o JSON conferem coisas em comum: sem aviso repetido
     roteiro["avisos"] = avisos
 
     pasta = pasta_livre(OUTPUT / f"{roteiro['data']}-{slugify(roteiro['titulo'])}")

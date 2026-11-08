@@ -406,10 +406,11 @@ def prompt_conversao(texto: str, esqueleto: dict, formato: str, tema: str, cta: 
     base = (montar_prompt_dialogo(arquetipo, anteriores, tema, estilo_cena) if formato == "dialogo"
             else montar_prompt(arquetipo, cta, anteriores, estilo_cena, tema))
     if formato == "dialogo":
-        como = """Cada linha "PAPEL (emoção): fala" vira UMA cena, na mesma ordem: "falante" = papel em minúsculas,
-"fala" = o texto da fala, "emocao" = a emoção entre parênteses, só a parte que diz como a voz soa (ação ou gesto
-que vier ali vai para o prompt de imagem, não para "emocao"). Uma linha "CARTELA: ..." vai em "cartela_antes" da
-cena seguinte."""
+        como = """Cada linha "PAPEL (emoção) [TIPO]: fala" vira UMA cena, na mesma ordem: "falante" = papel em
+minúsculas, "fala" = o texto da fala, "emocao" = a emoção entre parênteses, só a parte que diz como a voz soa (ação ou
+gesto que vier ali vai para o prompt de imagem, não para "emocao"); "tipo" = "em_cena" para [EM CENA], "contraplano"
+para [CONTRAPLANO: X] (com "reage" = x em minúsculas) e "aparte" para [APARTE]. A imagem segue o tipo. Uma linha
+"CARTELA: ..." vai em "cartela_antes" da cena seguinte."""
     else:
         como = """A primeira linha de cada parte é o "hook" (se for "PAPEL: fala", "falante_hook" = papel em
 minúsculas e o hook é só a fala); a última linha é o "cliffhanger" (mesma regra para "falante_cliffhanger"). As linhas
@@ -516,6 +517,9 @@ def valores_em_dinheiro(texto: str) -> list[str]:
     return valores
 
 
+TIPO_LINHA = {"em_cena": "EM CENA", "contraplano": "CONTRAPLANO", "aparte": "APARTE"}
+
+
 def avisos_dialogo(roteiro: dict) -> list[str]:
     """Regras do formato diálogo que a avaliação de 2026-10-26 (Claude Fable 5.1, A/B cego) achou nos dois modelos."""
     avisos = []
@@ -542,8 +546,17 @@ def avisos_dialogo(roteiro: dict) -> list[str]:
             avisos.append(f"Parte {n}: {len(com_acao)} emoções com ação ou longas demais (ex.: {exemplos}); "
                           "a emoção diz só como a voz soa")
     valores = valores_em_dinheiro(" ".join(c.get("fala", "") for p in roteiro["partes"] for c in p.get("cenas") or []))
-    if len(valores) > 2:
-        avisos.append(f"{len(valores)} valores em dinheiro na história (máximo 2): {', '.join(valores)}")
+    if len(valores) > 1:
+        avisos.append(f"{len(valores)} valores em dinheiro na história (máximo 1, \"Simplicidade\"): {', '.join(valores)}")
+    # tipos de fala, apartes e falantes (motor de ironia dramática); o mesmo conferido no texto, agora no JSON.
+    # Roteiro antigo (sem "tipo") fica de fora. Contraplano sem "reage" vira reage = falante: o aviso aponta.
+    if not any(c.get("tipo") for p in roteiro["partes"] for c in p.get("cenas") or []):
+        return avisos
+    texto = "\n".join(f"### PARTE {p['numero']}\n" + "\n".join(
+        f"{c['falante'].upper()} ({c.get('emocao', '')}) [{TIPO_LINHA.get(c.get('tipo'), '')}"
+        f"{': ' + (c.get('reage') or c['falante']).upper() if c.get('tipo') == 'contraplano' else ''}]: {c['fala']}"
+        for c in p.get("cenas") or []) for p in roteiro["partes"])
+    avisos += avisos_texto(texto, "dialogo")
     return avisos
 
 
@@ -566,10 +579,8 @@ def avisos_de_escrita(roteiro: dict, bible: str, falado_por_parte: dict[int, str
             gancho, quem = p["cliffhanger"], p.get("falante_cliffhanger") or "protagonista"
         else:
             gancho, quem = (p["cenas"][-1]["fala"], p["cenas"][-1]["falante"]) if p.get("cenas") else ("", "")
-        if quem == "protagonista" and ANUNCIO.search(gancho) and "?" not in gancho:
-            avisos.append(f"Parte {p['numero']}: gancho final anuncia em vez de revelar -> {gancho[:70]}")
-        elif quem == "protagonista" and "?" not in gancho:
-            # bíblia: gancho final é um fato novo, de preferência dito por outro personagem
-            avisos.append(f"Parte {p['numero']}: gancho final na voz da protagonista; confira se é fato novo -> "
-                          f"{gancho[:70]}")
+        aparte = bool(p.get("cenas")) and p["cenas"][-1].get("tipo") == "aparte"
+        # bíblia (motor de ironia): a protagonista não anuncia vingança; o fecho da Parte 1 é aparte com pergunta
+        if quem == "protagonista" and ANUNCIO.search(gancho) and "?" not in gancho and not aparte:
+            avisos.append(f"Parte {p['numero']}: fim anuncia vingança em vez de deixar o gatilho -> {gancho[:70]}")
     return avisos
