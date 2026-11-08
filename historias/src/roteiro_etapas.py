@@ -5,8 +5,8 @@ O prompt único de antes gastava ~85 linhas em formato (contagem de palavras, ma
 e quase nada em ofício; o modelo acertava o JSON e escrevia a história no piloto automático (diagnóstico da
 Dona Pimenta x referências transcritas no acervo). Agora:
 
-    1. esqueleto  (modelo de escrita, JSON pequeno): segredo, motivo da vilã, uma virada por parte, pistas, justiça
-    2. texto      (modelo de escrita, texto puro): as 3 partes como o público ouve, pelas "Regras de escrita" da bíblia
+    1. esqueleto  (modelo de escrita, JSON pequeno): segredo do público, escada, fala-cova, gatilho, pagamentos
+    2. texto      (modelo de escrita, texto puro): as 2 partes como o público ouve, com o tipo de cada fala
     3. revisão    (modelo de escrita, texto puro): crítica contra as regras e o texto reescrito
     4. conversão  (modelo rápido, JSON da esteira): cenas, [FALA], prompts de imagem, sem mudar o texto aprovado
 
@@ -28,8 +28,9 @@ import time
 import unicodedata
 
 from gerar_roteiro import (
-    ARQUETIPOS, BIBLE, CTA, MAX_FALAS, MAX_FALAS_PARTE, MAX_PALAVRAS_DIALOGO, MAX_PALAVRAS_FALA, MIN_FALAS,
-    MIN_FALAS_PARTE, MIN_PALAVRAS_DIALOGO, ALVO_MAX, ALVO_MIN, TENTATIVAS_API, TOTAL_PARTES, ErroGeracao,
+    ALVO_FALA_EM_CENA, ARQUETIPOS, BIBLE, CTA, MAX_FALAS, MAX_FALAS_PARTE, MAX_PALAVRAS_APARTE,
+    MAX_PALAVRAS_DIALOGO, MAX_PALAVRAS_FALA, MAX_PALAVRAS_FALA_DIALOGO, MIN_FALAS, MIN_FALAS_PARTE,
+    MIN_PALAVRAS_APARTE, MIN_PALAVRAS_DIALOGO, ALVO_MAX, ALVO_MIN, TENTATIVAS_API, TOTAL_PARTES, ErroGeracao,
     bloco_historico, bloco_inspiracao, erro_transitorio, montar_prompt, montar_prompt_dialogo, nomes_citados, objeto,
     regra_nomes, secao_bible, secao_fichas,
 )
@@ -144,75 +145,100 @@ def gerar_texto(prompt: str, modelo: str) -> str:
 # ---------------------------------------------------------------- 1. esqueleto
 
 def esquema_esqueleto(papeis: list[str], justicas: list[str]) -> dict:
+    """Motor de ironia dramática (bíblia, 2026-11-08): o segredo é do público; escada, fala-cova, gatilho, pagamentos."""
     texto = {"type": "string"}
-    personagem = objeto({"papel": {"type": "string", "enum": papeis + ["figurante"]}, "nome": texto,
-                         "jeito_de_falar": texto})
-    parte = objeto({"numero": {"type": "integer"}, "virada": texto, "pista_plantada": texto, "gancho_final": texto})
+    papel = {"type": "string", "enum": papeis + ["figurante"]}
+    personagem = objeto({"papel": papel, "nome": texto, "jeito_de_falar": texto})
+    degrau = objeto({"degrau": {"type": "integer"}, "quem": papel, "humilhacao_principal": texto})
+    pagamento = objeto({"quem": papel, "fala_cobrada": texto, "como_paga": texto})
+    parte = objeto({"numero": {"type": "integer"}, "o_que_acontece": texto})
     return objeto({
-        "titulo": texto, "logline": texto, "premissa": texto, "o_que_esta_em_jogo": texto,
-        "segredo": texto, "motivo_vila": texto, "mecanismo_justica": texto,
-        "tipo_justica": {"type": "string", "enum": justicas}, "envolve_policia": {"type": "boolean"},
+        "titulo": texto, "logline": texto,
+        "premissa_uma_frase": texto, "segredo_do_publico": texto, "teste_ou_promessa": texto,
+        "natureza_da_fruta_usada": texto, "cenarios": texto,
         "personagens": {"type": "array", "items": personagem},
+        "escada": {"type": "array", "items": degrau},
+        "fala_cova": objeto({"quem": papel, "fala": texto}),
+        "gatilho_anunciado": texto, "revelacao": texto,
+        "pagamentos": {"type": "array", "items": pagamento},
+        "imagem_final": texto,
+        "tipo_justica": {"type": "string", "enum": justicas}, "envolve_policia": {"type": "boolean"},
         "partes": {"type": "array", "items": parte},
     })
 
 
 def prompt_esqueleto(arquetipo: str, tema: str, anteriores: list[dict], inspiracao: str) -> str:
     bible = BIBLE.read_text(encoding="utf-8")
-    return f"""Você é o roteirista-chefe do canal "Histórias que Ninguém Conta" (novelinhas em 3 partes no TikTok).
+    fruta = ("No tema frutas, a aparência enganosa nasce da natureza da fruta ou do legume do elenco (\"Motor da "
+             "história\"): diga qual e como." if tema == "frutas" else "Fora do tema frutas, deixe vazio.")
+    return f"""Você é o roteirista-chefe do canal "Histórias que Ninguém Conta" (novelinhas em {TOTAL_PARTES} partes no TikTok).
 Antes de escrever qualquer frase, monte o ESQUELETO de uma história original do arquétipo "{ARQUETIPOS[arquetipo]}",
-com o elenco da seção "{secao_fichas(tema)}" da bíblia. A bíblia é regra; leia com atenção as "Regras de escrita".
+com o elenco da seção "{secao_fichas(tema)}" da bíblia. A bíblia é regra: o motor é IRONIA DRAMÁTICA ("Motor da
+história"), a forma é a da "Estrutura" e tudo passa pela "Simplicidade".
 
 === BÍBLIA DO CANAL ===
 {bible}
 === FIM DA BÍBLIA ===
 {bloco_historico(anteriores, tema)}{bloco_inspiracao(inspiracao)}
 O esqueleto (em português):
-- "premissa": o gancho da história em 1 ou 2 frases. {"No tema frutas, ela nasce de uma característica da fruta ou do legume (Regras de escrita)." if tema == "frutas" else ""}
-- "o_que_esta_em_jogo": o que a protagonista perde se perder, com número (reais, prazo, casa, renda).
-- "segredo": o que está escondido do público e da protagonista até a virada final.
-- "motivo_vila": por que a vilã faz o que faz (inveja, dívida, medo, ganância) e qual é o plano dela.
-- "mecanismo_justica": como a protagonista vira o jogo na Parte 3 usando uma pista plantada antes (nada de "pasta de
-  documentos" aparecendo do nada).
-- "personagens": todos os personagens com nome, com o papel da ficha (ou "figurante") e o "jeito_de_falar" de cada um.
-- "partes": exatamente {TOTAL_PARTES}. Em cada uma: "virada" (o fato NOVO daquela parte, que muda o que se achava),
-  "pista_plantada" (o detalhe mostrado nela que só faz sentido depois) e "gancho_final" (o fato novo que fecha a parte:
-  nas Partes 1 e 2 piora tudo ou vira o jogo; na Parte 3 é a justiça).
-- Nada de polícia, a não ser que a bíblia permita ("Tipos de justiça"). {regra_nomes(tema)}
-Seja surpreendente: a primeira ideia que vem é a que todo canal já fez."""
+- "premissa_uma_frase": a história inteira numa frase só.
+- "segredo_do_publico": o valor ou poder escondido da protagonista, que ELA conta para a câmera nos primeiros ~10 s e
+  que os outros personagens não sabem.
+- "teste_ou_promessa": o que ela vai testar ou fazer, dito no aparte ("quero ver como eles tratam...").
+- "natureza_da_fruta_usada": {fruta}
+- "cenarios": 1 ou 2 lugares, em poucas palavras.
+- "personagens": no máximo 4 com fala (a protagonista conta), com o papel da ficha e o "jeito_de_falar" de cada um.
+- "escada": exatamente 3 degraus (1, 2, 3), cada um com "quem" humilha (do menos ao mais cruel e com mais
+  autoridade) e a "humilhacao_principal" concreta e citável.
+- "fala_cova": a fala em que um vilão zomba justamente da verdade secreta ("quem" e a "fala" exata).
+- "gatilho_anunciado": o que, no fim da Parte 1, garante que a virada está a caminho (ligação, chegada, documento),
+  sem mostrar a virada.
+- "revelacao": como, na Parte 2, os vilões descobrem o segredo que o público já conhece.
+- "pagamentos": um por vilão, do menor para o maior: a "fala_cobrada" (as palavras dele na Parte 1) e "como_paga"
+  (a cobrança devolve essas palavras).
+- "imagem_final": a imagem concreta de vitória que fecha a Parte 2, sem moral.
+- "tipo_justica" e "envolve_policia" como na bíblia ("Tipos de justiça"). No máximo 1 valor em dinheiro na história.
+- "partes": exatamente {TOTAL_PARTES}, cada uma com "o_que_acontece" em 2 ou 3 frases, seguindo a "Estrutura".
+- {regra_nomes(tema)}
+Seja surpreendente na situação e no segredo: a primeira ideia que vem é a que todo canal já fez."""
 
 
 # ---------------------------------------------------------------- 2. texto
 
-def regras_formato(formato: str, cta: str) -> str:
+def regras_formato(formato: str, cta: str, alvo_em_cena: float = ALVO_FALA_EM_CENA) -> str:
     if formato == "dialogo":
-        return f"""FORMATO DIÁLOGO (seção "Formato diálogo" da bíblia): sem narradora. Cada linha é uma fala:
-PAPEL (emoção curta em inglês): fala
-O PAPEL é o id da ficha em MAIÚSCULAS (PROTAGONISTA, SOGRA, MARIDO...) ou FIGURANTE. A emoção diz só como a voz
-soa, até 4 palavras ("smug", "crying, voice breaking"); nunca ação, gesto ou cenário no parêntese ("slapping a paper",
-"holding bottle"). Uma linha "CARTELA: TEXTO EM MAIÚSCULAS" antes da fala marca só tempo ou lugar ("NAQUELA NOITE",
-"NA FEIRA"), nunca ação ("SOGRA ENTRA NA COZINHA"), e nunca duas seguidas. De {MIN_FALAS} a {MAX_FALAS} falas por
-parte, cada uma com 4 a {MAX_PALAVRAS_FALA} palavras, {MIN_PALAVRAS_DIALOGO} a {MAX_PALAVRAS_DIALOGO} palavras por
-parte (menos que isso o vídeo fica com menos de 60 s e não monetiza): CONTE as falas de cada parte antes de responder.
-A primeira linha de cada parte é uma fala (o hook), nunca cartela; a Parte 1 segue em frente a partir do hook, sem
-abrir no fim e voltar ("UMA HORA ANTES"). A última fala é o gancho final. Criança ou bebê só mencionado, nunca
-presente na cena. Ninguém fala CTA ("parte 2 no perfil")."""
-    return f"""FORMATO NARRAÇÃO COM FALAS: a protagonista narra em primeira pessoa; os outros personagens falam com a
-própria voz (seção "Regras de fala"). Uma frase por linha. Linha de narração: só o texto. Linha de fala:
+        return f"""FORMATO DIÁLOGO (seção "Formato diálogo" da bíblia): sem narradora. Cada linha é uma fala, com o TIPO:
+PAPEL (emoção) [EM CENA]: fala                  ← a imagem mostra quem fala
+PAPEL (emoção) [CONTRAPLANO: QUEM_REAGE]: fala  ← a imagem mostra quem escuta reagindo (a voz de quem fala por cima)
+PROTAGONISTA (emoção) [APARTE]: fala            ← a protagonista olhando para a câmera, em close
+O PAPEL é o id da ficha em MAIÚSCULAS (PROTAGONISTA, SOGRA, MARIDO...) ou FIGURANTE; QUEM_REAGE também é um papel em
+MAIÚSCULAS, diferente de quem fala. A emoção diz só como a voz soa, até 4 palavras ("smug", "crying, voice breaking");
+nunca ação, gesto ou cenário no parêntese. Uma linha "CARTELA: TEXTO EM MAIÚSCULAS" antes da fala marca só tempo ou
+lugar ("NAQUELA NOITE", "NA PORTA DA LOJA"), nunca ação, e nunca duas seguidas; a primeira linha da parte é fala.
+TIPOS: mire em {alvo_em_cena:.0%} das falas [EM CENA]; [CONTRAPLANO] onde a reação importa mais que a boca (o
+deboche batendo no rosto de quem é humilhado, o choque do vilão na revelação); [APARTE] só a protagonista e só na
+abertura da Parte 1 (a 1ª linha), no fecho da Parte 1 (a última linha) e, opcional, na última linha da Parte 2.
+TAMANHO: de {MIN_FALAS} a {MAX_FALAS} falas por parte, {MIN_PALAVRAS_DIALOGO} a {MAX_PALAVRAS_DIALOGO} palavras por
+parte, cada fala com 4 a {MAX_PALAVRAS_FALA_DIALOGO} palavras e uma ideia só; a abertura em aparte tem
+{MIN_PALAVRAS_APARTE} a {MAX_PALAVRAS_APARTE} palavras. Menos que isso o vídeo fica com menos de 75 s: CONTE as falas e os
+tipos de cada parte antes de responder. Criança ou bebê só mencionado, nunca presente na cena."""
+    return f"""FORMATO NARRAÇÃO COM FALAS (alternativo): a protagonista narra em primeira pessoa; os outros personagens
+falam com a própria voz (seção "Regras de fala"). Uma frase por linha. Linha de narração: só o texto. Linha de fala:
 PAPEL: fala
 com o PAPEL em MAIÚSCULAS (SOGRA, MARIDO, ALIADA...). De {MIN_FALAS_PARTE} a {MAX_FALAS_PARTE} falas por parte, cada uma
 com até {MAX_PALAVRAS_FALA} palavras, nunca duas falas seguidas, no máximo 30% das palavras em falas; nunca cite
-fala entre aspas na narração. Cada parte tem de {ALVO_MIN} a {ALVO_MAX} palavras CONTANDO as falas (menos que isso
-o vídeo fica com menos de 60 s e não monetiza). A primeira linha de cada parte é o hook (até 9 palavras; pode ser
-fala da vilã); a última é o gancho final (Partes 1 e 2: fato novo, de preferência fala de outro personagem; Parte 3:
-a justiça). Não escreva o CTA: o código acrescenta "{CTA[cta].format(proxima=2)}" depois do gancho."""
+fala entre aspas na narração. Cada parte tem de {ALVO_MIN} a {ALVO_MAX} palavras CONTANDO as falas. A primeira linha
+da Parte 1 é a narradora contando o segredo para quem ouve; a última da Parte 1 é o gatilho anunciado. Não escreva o
+CTA: o código acrescenta "{CTA[cta].format(proxima=2)}" depois da última linha."""
 
 
-def prompt_texto(esqueleto: dict, formato: str, tema: str, cta: str) -> str:
+def prompt_texto(esqueleto: dict, formato: str, tema: str, cta: str, alvo_em_cena: float = ALVO_FALA_EM_CENA) -> str:
     bible = BIBLE.read_text(encoding="utf-8")
+    partes = "\n".join(f"### PARTE {n}\n(linhas)" for n in range(1, TOTAL_PARTES + 1))
     return f"""Você é o roteirista do canal "Histórias que Ninguém Conta". Escreva o TEXTO das {TOTAL_PARTES} partes
-da história abaixo, exatamente como o público vai ouvir. Obedeça às "Regras de escrita" e às "Regras de hook" da
-bíblia; o "Exemplo de ritmo" mostra o nível esperado (não copie fatos, objetos, nomes nem falas dele).
+da história abaixo, exatamente como o público vai ouvir. O motor é IRONIA DRAMÁTICA: o público sabe o segredo desde a
+primeira fala; os outros personagens não. Obedeça à "Estrutura", à "Simplicidade", às "Regras de escrita" e às "Regras
+de hook" da bíblia; o "Exemplo de ritmo" mostra o nível esperado (não copie fatos, objetos, lugares, nomes nem falas).
 
 === BÍBLIA DO CANAL ===
 {bible}
@@ -222,18 +248,50 @@ bíblia; o "Exemplo de ritmo" mostra o nível esperado (não copie fatos, objeto
 {json.dumps(esqueleto, ensure_ascii=False, indent=1)}
 === FIM DO ESQUELETO ===
 
-{regras_formato(formato, cta)}
+{regras_formato(formato, cta, alvo_em_cena)}
 
-Use as fichas da seção "{secao_fichas(tema)}" (os papéis) e EXATAMENTE os nomes do esqueleto (apelido só se for
-um pedaço do nome, como "Chu" para Chuchu); nenhum nome do exemplo de ritmo. Cada parte cumpre a "virada", mostra
-a "pista_plantada" sem explicar e fecha no "gancho_final". Nenhuma frase de sentimento genérico: mostre com ação,
-objeto, número e silêncio. Responda SÓ com o texto, neste formato:
-### PARTE 1
-(linhas)
-### PARTE 2
-(linhas)
-### PARTE 3
-(linhas)"""
+Siga o esqueleto: a abertura conta o "segredo_do_publico" e o "teste_ou_promessa"; a Parte 1 sobe os 3 degraus da
+"escada" na ordem, tem a "fala_cova" com as palavras do esqueleto, a protagonista não revida com insulto (firme, digna,
+pede respeito), termina no "gatilho_anunciado" antes do prazer e fecha no aparte com pergunta de opinião + "comenta
+parte dois pra ver..."; a Parte 2 abre retomando a tensão em 1 fala, tem mais 1 degrau curto, a "revelacao" e os
+"pagamentos" do menor para o maior vilão, cada um devolvendo as PRÓPRIAS palavras da Parte 1, e fecha na "imagem_final".
+Use as fichas da seção "{secao_fichas(tema)}" (os papéis) e EXATAMENTE os nomes do esqueleto (apelido só se for um
+pedaço do nome, como "Chu" para Chuchu); nenhum nome do exemplo de ritmo. Nenhuma frase de sentimento genérico.
+Responda SÓ com o texto, neste formato:
+{partes}"""
+
+
+# ---------------------------------------------------------------- leitura das linhas (tipo de fala)
+
+LINHA = re.compile(r"^(?P<papel>[A-ZÁÉÍÓÚÂÊÔÃÕÇ_\-]+)\s*(?:\((?P<emocao>[^)]*)\))?\s*"
+                   r"(?:\[(?P<tipo>EM CENA|APARTE|CONTRAPLANO\s*:\s*(?P<reage>[A-ZÁÉÍÓÚÂÊÔÃÕÇ_\-]+))\s*\])?\s*:\s*"
+                   r"(?P<fala>.+)$")
+
+
+def ler_linha(linha: str) -> dict | None:
+    """'SOGRA (smug) [CONTRAPLANO: PROTAGONISTA]: fala' -> {papel, emocao, tipo, reage, fala}; cartela ->
+    {cartela}; o que não for fala nem cartela -> None."""
+    linha = linha.strip()
+    if linha.upper().startswith("CARTELA:"):
+        return {"cartela": linha.split(":", 1)[1].strip()}
+    m = LINHA.match(linha)
+    if not m:
+        return None
+    tipo = (m.group("tipo") or "").upper()
+    return {"papel": m.group("papel").lower(), "emocao": (m.group("emocao") or "").strip(),
+            "tipo": "aparte" if tipo == "APARTE" else "contraplano" if tipo.startswith("CONTRAPLANO") else
+            "em_cena" if tipo == "EM CENA" else "",
+            "reage": (m.group("reage") or "").lower(), "fala": m.group("fala").strip()}
+
+
+def contar_tipos(linhas: list[str]) -> dict[str, int]:
+    """Quantas falas de cada tipo ('' = sem tipo) numa parte."""
+    contagem = {"em_cena": 0, "contraplano": 0, "aparte": 0, "": 0}
+    for l in linhas:
+        d = ler_linha(l)
+        if d and "fala" in d:
+            contagem[d["tipo"]] += 1
+    return contagem
 
 
 # ---------------------------------------------------------------- 3. revisão
@@ -340,7 +398,9 @@ def sem_acento(texto: str) -> str:
 
 
 def palavras(texto: str) -> list[str]:
-    return re.findall(r"\w+", sem_acento(re.sub(r"^\s*[A-ZÁÉÍÓÚÇÃÕ_]+(\s*\([^)]*\))?\s*:", "", texto, flags=re.M)))
+    # tira o "PAPEL (emoção) [TIPO]:" do começo da linha: o que conta é o que a voz fala
+    return re.findall(r"\w+", sem_acento(re.sub(r"^\s*[A-ZÁÉÍÓÚÇÃÕ_\-]+(\s*\([^)]*\))?(\s*\[[^\]]*\])?\s*:", "", texto,
+                                                 flags=re.M)))
 
 
 def fidelidade(texto_parte: list[str], falado: str) -> float:

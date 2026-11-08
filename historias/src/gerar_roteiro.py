@@ -1130,7 +1130,7 @@ def gerar_em_etapas(args, modelo: str, anteriores: list[dict], fichas: dict[str,
         esqueleto = escrever("esqueleto", re_.gerar_json,
                              re_.prompt_esqueleto(args.arquetipo, args.tema, anteriores, inspiracao),
                              re_.esquema_esqueleto(list(fichas), justicas))
-    print(f"      {esqueleto['titulo']}: {esqueleto['premissa']}")
+    print(f"      {esqueleto['titulo']}: {esqueleto.get('premissa_uma_frase') or esqueleto.get('premissa', '')}")
     print("  2/4 texto...", flush=True)
     texto_v1 = escrever("texto", re_.gerar_texto, re_.prompt_texto(esqueleto, args.formato, args.tema, args.cta))
     print("  3/4 revisão...", flush=True)
