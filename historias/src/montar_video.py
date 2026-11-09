@@ -684,7 +684,10 @@ def montar_parte(ffmpeg: str, pasta: Path, roteiro_parte: dict, tempos_parte: di
             idx += 1
         sons = ["[voz]"]
         if musicas:
-            grafo.append(f"{''.join(musicas)}amix=inputs={len(musicas)}:normalize=0,volume={VOLUME_TRILHA_DIALOGO if any(s["tipo"] == "fala" for s in tempos_parte["segmentos"]) else VOLUME_TRILHA}[mus];"
+            # fora da f-string: aspas iguais dentro de f-string só valem no Python 3.12+
+            tem_fala = any(s["tipo"] == "fala" for s in tempos_parte["segmentos"])
+            volume_trilha = VOLUME_TRILHA_DIALOGO if tem_fala else VOLUME_TRILHA
+            grafo.append(f"{''.join(musicas)}amix=inputs={len(musicas)}:normalize=0,volume={volume_trilha}[mus];"
                          f"[mus][voz_sc]sidechaincompress=threshold=0.02:ratio=6:attack=30:release={RELEASE_DUCKING}[trilha]")
             sons.append("[trilha]")
         else:
