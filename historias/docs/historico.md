@@ -3,6 +3,22 @@
 O que mudou, por quê e quanto custou. Mais novo primeiro. Datas em horário de Brasília.
 Decisões vigentes e armadilhas ficam no `CLAUDE.md`; comandos no `README.md`.
 
+## 2026-11-09 — Elenco frutas v2 na bíblia (branch `elenco-frutas-v2`)
+
+Etapa 2 do plano do diagnóstico de 2026-11-09. Só texto da bíblia; **as referências ainda não foram refeitas** (pago,
+~US$ 0,27, roda no PC do dono). Gasto até aqui: US$ 0.
+
+- Motivo: quadro a quadro, o elenco v1 saía com rosto de pele humana encaixado na fruta (Dona Pimenta), braços humanos
+  (Chuchu-de-Espinho) e cores apagadas; a referência do nicho ("o caloteiro") tem cabeça lisa e saturada, feições direto
+  na casca e pele do corpo na cor da fruta.
+- "Fichas visuais frutas": as 8 fichas reescritas com a mesma regra de desenho (cabeça = a fruta inteira, sem pele
+  humana, olhos/sobrancelhas/boca na casca, pescoço, braços e mãos na cor da fruta). Papéis, famílias, nomes e
+  assinaturas (bordô e broche, xadrez, oncinha, corrente de ouro, vestido azul…) não mudaram.
+- "Estilo de render": `referencia_frutas` e `cena_frutas` pedem cor viva, formas limpas e nenhuma pele humana.
+- Para aplicar: guardar as referências antigas fora do repositório, apagar `assets/personagens/frutas/*.jpg` e
+  `estilo.txt`, rodar `python src/gerar_imagens.py --referencias --tema frutas` e revisar os 8 retratos antes de gerar
+  qualquer cena. Roteiros já gerados guardam as fichas antigas nos prompts: o elenco novo vale para histórias novas.
+
 ## 2026-11-08 — Ironia dramática no roteiro e modo lipsync (branch `ironia-e-lipsync`)
 
 - **Testes isolados de vídeo** (branches `teste-modelos-video` e `teste-lipsync`, não mescladas; resultados no Drive
