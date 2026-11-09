@@ -3,6 +3,20 @@
 O que mudou, por quê e quanto custou. Mais novo primeiro. Datas em horário de Brasília.
 Decisões vigentes e armadilhas ficam no `CLAUDE.md`; comandos no `README.md`.
 
+## 2026-11-09 — Consertos sem custo no modo lipsync (branch `corrige-lipsync-retentativa-e-audio`)
+
+Etapa 1 do plano do diagnóstico de 2026-11-09 (referências × esteira). Nenhuma API chamada; gasto US$ 0.
+
+- `lipsync_cenas.py`, nova tentativa: quando a consulta estourava o tempo-limite (`espera_max_min`), a tentativa
+  seguinte criava **outra** tarefa na WaveSpeed; se a primeira terminasse depois, o clipe era cobrado duas vezes. Agora a
+  tentativa seguinte retoma a mesma tarefa; só cria outra se a anterior terminou em `failed`/`cancelled`. O id fica em
+  `predicao` mesmo quando o grupo falha, e o aviso final manda conferir no painel.
+- `lipsync_cenas.py`, trecho de áudio: `voz/lipsync/parte_N_grupo_KK.wav` nunca era recortado de novo. Voz refeita
+  (tempos diferentes) deixava o clipe com a boca seguindo a voz antiga. O nome agora leva início, duração e tamanho do
+  mp3; o comando do ffmpeg é o mesmo, então voz que não mudou dá os mesmos bytes e o cache dos clipes continua valendo.
+- `montar_video.py`: f-string com aspas iguais aninhadas (só vale no Python 3.12+; o projeto promete 3.11+).
+- Testes sem rede: `python -m unittest discover -s src -p "test_*.py" -v` (WaveSpeed simulada).
+
 ## 2026-11-08 — Ironia dramática no roteiro e modo lipsync (branch `ironia-e-lipsync`)
 
 - **Testes isolados de vídeo** (branches `teste-modelos-video` e `teste-lipsync`, não mescladas; resultados no Drive

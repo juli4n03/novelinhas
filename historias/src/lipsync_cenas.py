@@ -79,12 +79,24 @@ def cortar_audio(ffmpeg: str, pasta: Path, parte: int, g: dict, k: int) -> Path:
     """O trecho da voz da parte que cobre o grupo (o mesmo áudio que a montagem toca nesse intervalo)."""
     from montar_video import rodar
 
-    destino = pasta / "voz" / "lipsync" / f"parte_{parte}_grupo_{k:02d}.wav"
+    voz = pasta / "voz" / f"parte_{parte}.mp3"
+    destino = nome_do_trecho(pasta, parte, g, k, voz.stat().st_size)
     destino.parent.mkdir(parents=True, exist_ok=True)
     if not destino.exists():
+        # trechos de uma voz anterior deste grupo (outro início, duração ou mp3) não servem mais
+        for velho in destino.parent.glob(f"parte_{parte}_grupo_{k:02d}*.wav"):
+            velho.unlink()
         rodar([ffmpeg, "-y", "-loglevel", "error", "-ss", f"{g['inicio']:.3f}", "-t", f"{g['duracao']:.3f}",
-               "-i", str(pasta / "voz" / f"parte_{parte}.mp3"), "-ac", "1", "-ar", "24000", str(destino)])
+               "-i", str(voz), "-ac", "1", "-ar", "24000", str(destino)])
     return destino
+
+
+def nome_do_trecho(pasta: Path, parte: int, g: dict, k: int, tamanho_voz: int) -> Path:
+    """O nome leva o início, a duração e o tamanho do mp3 da parte: se a voz for refeita (tempos ou arquivo mudam), o
+    trecho é recortado de novo. Sem isso o clipe era gerado (e pago) com a boca seguindo a voz antiga. O comando do
+    ffmpeg não mudou, então o trecho de uma voz que não mudou sai com os mesmos bytes e o cache dos clipes vale."""
+    return (pasta / "voz" / "lipsync" /
+            f"parte_{parte}_grupo_{k:02d}_{round(g['inicio'] * 1000)}_{round(g['duracao'] * 1000)}_{tamanho_voz}.wav")
 
 
 def plano(pasta: Path, roteiro: dict, tempos: dict, cfg: dict, ffmpeg: str, partes: list[int] | None) -> list[dict]:
@@ -139,23 +151,32 @@ def gerar_clipe(item: dict, cfg: dict, chave_api: str) -> dict:
     reg = {k: item[k] for k in ("parte", "grupo", "cena", "falante", "tipo", "inicio", "fim", "duracao", "custo")}
     reg["arquivo"] = f"lipsync/{item['destino'].name}"
     inicio = time.time()
+    tarefa = None   # sobrevive às tentativas: tarefa criada é tarefa cobrada
     for tentativa in range(1, cfg_ls["tentativas"] + 1):
         try:
             with httpx.Client(headers={"Authorization": f"Bearer {chave_api}"}, timeout=120, follow_redirects=True) as cli:
-                img = item["imagem"]
-                url_img = chamar_wavespeed(cli, "POST", "/media/upload/binary", files={"file": (
-                    img.name, img.read_bytes(), MIME.get(img.suffix.lower(), "image/png"))})["download_url"]
-                url_audio = chamar_wavespeed(cli, "POST", "/media/upload/binary", files={"file": (
-                    item["audio"].name, item["audio"].read_bytes(), "audio/wav")})["download_url"]
-                tarefa = chamar_wavespeed(cli, "POST", f"/{cfg_ls['modelo']}", json={
-                    "image": url_img, "audio": url_audio, "prompt": cfg_ls["prompt"],
-                    "resolution": cfg_ls["resolucao"], "seed": cfg_ls["seed"]})
+                if tarefa is None:
+                    img = item["imagem"]
+                    url_img = chamar_wavespeed(cli, "POST", "/media/upload/binary", files={"file": (
+                        img.name, img.read_bytes(), MIME.get(img.suffix.lower(), "image/png"))})["download_url"]
+                    url_audio = chamar_wavespeed(cli, "POST", "/media/upload/binary", files={"file": (
+                        item["audio"].name, item["audio"].read_bytes(), "audio/wav")})["download_url"]
+                    tarefa = chamar_wavespeed(cli, "POST", f"/{cfg_ls['modelo']}", json={
+                        "image": url_img, "audio": url_audio, "prompt": cfg_ls["prompt"],
+                        "resolution": cfg_ls["resolucao"], "seed": cfg_ls["seed"]})
+                    reg["predicao"] = tarefa["id"]
+                else:
+                    # a tentativa anterior parou no meio (tempo-limite, rede) com a tarefa ainda viva: continua a
+                    # consultar a mesma. Criar outra pagaria o clipe duas vezes se a primeira terminasse depois.
+                    print(f"    parte {item['parte']} grupo {item['grupo']}: retomando a tarefa {tarefa['id']}",
+                          flush=True)
                 t0 = time.time()
                 while True:
                     estado = chamar_wavespeed(cli, "GET", f"/predictions/{tarefa['id']}/result")
                     if estado.get("status") == "completed":
                         break
                     if estado.get("status") in ("failed", "cancelled", "timeout", "deleted"):
+                        tarefa = None   # esta acabou sem clipe: a próxima tentativa cria uma nova
                         raise RuntimeError(f"{estado.get('status')}: {estado.get('error', '')}")
                     if time.time() - t0 > cfg_ls["espera_max_min"] * 60:
                         raise RuntimeError(f"ainda '{estado.get('status')}' depois de {cfg_ls['espera_max_min']} min")
@@ -165,6 +186,7 @@ def gerar_clipe(item: dict, cfg: dict, chave_api: str) -> dict:
             item["destino"].parent.mkdir(parents=True, exist_ok=True)
             item["destino"].write_bytes(video.content)
             reg.update(status="ok", tentativas=tentativa, predicao=tarefa["id"])
+            reg.pop("erro", None)
             break
         except Exception as e:   # noqa: BLE001 - um grupo que falha não derruba a história
             reg.update(status="falhou", tentativas=tentativa, erro=f"{type(e).__name__}: {e}"[:300])
@@ -283,7 +305,9 @@ def main() -> int:
           + (f"US$ {real:.2f} (saldo {antes:.2f} -> {depois:.2f})" if real is not None else "saldo indisponível"))
     falhas = [r for r in registros if r["status"] == "falhou"]
     for r in falhas:
-        print(f"  AVISO: parte {r['parte']} grupo {r['grupo']} falhou ({r['erro']}); a cena cai para zoom/pan")
+        pendente = (f"; a tarefa {r['predicao']} pode ainda terminar na WaveSpeed (confira no painel antes de rodar de novo)"
+                    if r.get("predicao") and "ainda '" in r["erro"] else "")
+        print(f"  AVISO: parte {r['parte']} grupo {r['grupo']} falhou ({r['erro']}); a cena cai para zoom/pan{pendente}")
     return 0
 
 
