@@ -3,6 +3,23 @@
 O que mudou, por quê e quanto custou. Mais novo primeiro. Datas em horário de Brasília.
 Decisões vigentes e armadilhas ficam no `CLAUDE.md`; comandos no `README.md`.
 
+## 2026-11-21 — Modo flow: vídeo gerado à mão no Google Flow (branches `flow-etapa1-biblia`, `flow-etapa2-plano`)
+
+Decisão do dono depois de 3 testes no Flow (Omni 1.2 Flash, 720p, 9:16): fala em pt-BR exata, voz natural e igual
+entre clipes, sem música, boca certa numa cena com dois personagens (modo Elementos, uma referência por personagem),
+gesto pedido. Custo: 3 créditos por segundo (12 em 4 s, 24 em 8 s); a assinatura dá 1.000 créditos por mês. Não há
+API do Flow (o plano AI Pro não cobre a API; serviços de terceiros automatizam o site e arriscam a conta): o dono gera
+à mão e a esteira faz o resto. Gasto da esteira: US$ 0.
+
+- Etapa 1: bíblia com "Formato Flow" (tomada de 4 ou 8 s, até 2 falas e 2 personagens; contraplano vira plano com os
+  dois; aparte sozinho; cartela abre tomada nova) e as seções lidas pelo código ("Flow: quem é quem", "Flow: vozes",
+  "Flow: molde do prompt"); `modo_animacao: flow` e bloco `flow:` no `config.yaml`; o `run.py` recusa o modo por ora.
+- Etapa 2: `src/plano_flow.py` lê o `roteiro.json` (diálogo) e grava `flow/ROTEIRO_FLOW.md` (prompt pronto por
+  tomada, referências, nome do arquivo e créditos), `flow/tomadas.json`, `flow/referencias/` e `flow/clipes/`.
+  No roteiro de exemplo (`--dry-run`, 2 x 18 falas): 28 tomadas, 648 créditos sem refação. Testes:
+  `src/test_plano_flow.py`.
+- Próximas etapas: montagem dos clipes do Flow, conferência automática (transcrição e quadros), `run.py` no modo flow.
+
 ## 2026-11-08 — Ironia dramática no roteiro e modo lipsync (branch `ironia-e-lipsync`)
 
 - **Testes isolados de vídeo** (branches `teste-modelos-video` e `teste-lipsync`, não mescladas; resultados no Drive
