@@ -5,7 +5,7 @@
 #   atual   — imagem com zoom/pan (Ken Burns) e, com run.py --animar, clipes mudos de image-to-video (hoje)
 #   lipsync — falas EM CENA e APARTES viram clipe com a boca sincronizada (InfiniteTalk 480p na WaveSpeed, imagem +
 #             áudio da nossa voz); contraplano e cartela continuam imagem com zoom/pan; clipe que falha cai no zoom/pan
-modo_animacao: atual
+modo_animacao: atual       # atual | lipsync | flow (vídeo gerado à mão no Google Flow; ver bíblia)
 
 teto_usd_historia: 8.00     # imagens + clipes; acima disso a esteira para antes de gastar
 alvo_fala_em_cena: 0.60     # fração das falas [EM CENA] que o roteirista mira (o resto: contraplano e apartes)
@@ -21,6 +21,18 @@ lipsync:
   tentativas: 2             # por grupo de falas; depois disso a cena cai para zoom/pan
   espera_max_min: 15        # timeout do polling de cada clipe
   consulta_s: 5
+
+flow:                       # modo_animacao: flow (seção "Formato Flow" da bíblia)
+  modelo: Omni 1.2 Flash    # no Flow: Vídeo → Elementos → 9:16 → este modelo → 720p → x1
+  resolucao: 720p
+  duracoes_s: [4, 8]        # durações conferidas no Flow; acrescente outras se o slider oferecer
+  creditos_por_s: 3         # 12 créditos em 4 s, 24 em 8 s (conferido em 2026-11-21)
+  creditos_mes: 1000        # renovam todo mês
+  palavras_por_s: 2.3       # fala medida nos testes
+  inicio_s: 1.0             # a 1ª fala começa entre 0,7 e 1,3 s
+  pausa_troca_s: 0.6        # pausa entre duas falas na mesma tomada
+  folga_fim_s: 0.5
+  max_falas_tomada: 2
 
 saida:
   largura: 1080             # o lip-sync sai em 480p e a montagem amplia para 1080x1920

@@ -250,6 +250,94 @@ primeira pessoa.
 - Conte as falas antes de entregar: menos de 20 ou mais de 28 numa parte é erro, não detalhe.
 - O espectador entende tudo pelas falas: quem é quem, o que está em jogo, a dívida de cada vilão.
 
+## Formato Flow (vídeo gerado no Google Flow)
+
+Seção de produção: não muda como o roteiro é escrito. Vale com `modo_animacao: flow` no `config.yaml` (decisão do dono em 2026-11-21, depois de 3 testes no Flow com o
+Omni 1.2 Flash: fala em pt-BR exata, boca certa em cena com dois personagens, gesto pedido, mesma voz entre clipes).
+O vídeo de cada tomada já sai com voz, boca e som de ambiente. Ele é gerado **à mão** no Google Flow
+(labs.google/flow) com os créditos da assinatura (1.000 por mês, renovam todo mês). Não existe API do Flow e a esteira
+nunca automatiza o site (risco de bloquear a conta Google). A esteira escreve o prompt de cada tomada
+(`plano_flow.py`), confere os clipes e monta o vídeo.
+
+- **Tomada = um clipe do Flow.** 1 ou 2 falas seguidas, no máximo 2 personagens no quadro, duração de 4 s ou 8 s
+  (3 créditos por segundo; a esteira escolhe a menor que cabe). Medido nos testes: ~2,3 palavras/s e a primeira fala
+  começa entre 0,7 e 1,3 s; por isso cabem ~5 palavras em 4 s e ~15 em 8 s. Parâmetros no `config.yaml` (`flow:`).
+- **Toda fala sai da boca de quem está no quadro.** O contraplano vira plano com os dois (quem fala e quem reage),
+  com a câmera favorecendo quem reage: voz de quem está fora do quadro não tem referência e muda de clipe para clipe.
+- **Aparte** é tomada sozinha: a protagonista em close, olhando para a câmera.
+- **Cartela** antes de uma fala abre tomada nova (a passagem de tempo é um corte).
+- **Figurante** não tem referência: entra descrito pela roupa da função, e o plano avisa.
+- O tamanho da história continua o da "Estrutura"; o plano imprime o total de créditos e quanto isso é do mês. O dono
+  ajusta o tamanho conforme os créditos (decisão de 2026-11-21: tamanho variável).
+- Configuração no Flow, igual para toda tomada: Vídeo → Elementos → 9:16 → Omni 1.2 Flash → 720p → x1. Em Elementos
+  sobem as referências dos personagens da tomada (copiadas para `flow/referencias/`).
+
+## Flow: quem é quem
+
+Como o prompt aponta cada personagem entre as referências subidas no Flow. Curto, só o que distingue no quadro.
+
+- `protagonista` — Chuchu:
+  "the light-green chayote woman in a light-blue dress"
+- `sogra` — Dona Pimenta:
+  "the red chili pepper woman with round glasses and a burgundy cardigan"
+- `marido` — Pimentão:
+  "the green bell pepper man in a plaid work shirt"
+- `cunhada` — Pimenta-Biquinho:
+  "the small round red pepper woman with gold hoop earrings and a leopard-print top"
+- `irmao` — Chuchu-de-Espinho:
+  "the spiky chayote man with a thin mustache, a navy polo shirt and a gold chain"
+- `outra` — Morango:
+  "the strawberry woman in a fitted red dress"
+- `patriarca` — Seu Chuchu:
+  "the old wrinkled chayote man with a white mustache and a straw hat"
+- `aliada` — Dona Abóbora:
+  "the round orange pumpkin woman in a floral apron"
+
+## Flow: vozes
+
+Voz de cada papel no Flow, sempre a mesma descrição (é o que segura a voz igual entre clipes, junto com a referência).
+
+- `protagonista` — Chuchu:
+  "a soft, warm adult woman's voice"
+- `sogra` — Dona Pimenta:
+  "a sharp, sarcastic older woman's voice"
+- `marido` — Pimentão:
+  "a hesitant, soft-spoken adult man's voice"
+- `cunhada` — Pimenta-Biquinho:
+  "a nasal, mocking adult woman's voice"
+- `irmao` — Chuchu-de-Espinho:
+  "a smug, slick adult man's voice"
+- `outra` — Morango:
+  "a confident, seductive young woman's voice"
+- `patriarca` — Seu Chuchu:
+  "a gentle, deep elderly man's voice"
+- `aliada` — Dona Abóbora:
+  "a kind, raspy elderly woman's voice"
+- `figurante` — Figurante:
+  "a neutral, formal adult voice"
+
+## Flow: molde do prompt
+
+Peças do prompt de cada tomada, em inglês (o que se fala fica em pt-BR). `plano_flow.py` preenche os campos entre
+chaves. `{cenario}` vem do prompt de imagem da cena no roteiro, sem as fichas e sem o sufixo de render.
+
+- `abertura` — Abertura:
+  "Vertical 9:16, {duracao} seconds, one continuous shot, no cuts. 3D animated feature film style, warm cinematic light, vivid saturated colors. Scene: {cenario}."
+- `elenco` — Personagens:
+  "Characters from the reference images, exactly as they look there: {quem}. Their heads are the fruits or vegetables themselves, never human faces, no human skin. No other characters appear, not even in the background."
+- `fala` — Cada fala:
+  "{ordem}{falante} says in Brazilian Portuguese, with {voz}, {emocao}: “{texto}” Only this character's mouth moves while speaking."
+- `fim` — Fecho:
+  "The first line starts within the first half second. Audio: only the voices and the natural room tone of the place. No music. No subtitles, no on-screen text, no captions. Camera: {camera}."
+- `camera_um` — Câmera, um personagem:
+  "static medium shot with a very slow push-in"
+- `camera_dois` — Câmera, dois personagens:
+  "static medium shot, both characters fully in frame side by side the whole time"
+- `camera_contraplano` — Câmera, contraplano:
+  "static medium two-shot, both characters fully in frame, the camera favors {reage} and their reaction"
+- `camera_aparte` — Câmera, aparte:
+  "close-up, the character looks straight into the camera, talking to the viewer"
+
 ## Motor da história (ironia dramática)
 
 Decisão de 2026-11-08 (substitui o motor de mistério, com pistas espalhadas por 3 partes; a bíblia antiga está na tag

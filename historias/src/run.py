@@ -50,6 +50,9 @@ def main() -> int:
     if bool(args.arquetipo) == bool(args.pasta):
         ap.error("use --arquetipo (história nova) ou --pasta (continuar uma existente)")
     modo = ler_config()["modo_animacao"]
+    if modo == "flow":
+        ap.error("config.yaml está em modo_animacao: flow; esse modo ainda não passa pelo run.py: gere o roteiro e "
+                 "rode src/plano_flow.py (vídeo gerado à mão no Google Flow)")
     if modo == "lipsync" and args.animar:
         ap.error("config.yaml está em modo_animacao: lipsync; --animar é do modo atual (escolha um)")
     if modo == "lipsync" and args.formato != "dialogo":
