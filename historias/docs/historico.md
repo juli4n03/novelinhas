@@ -20,6 +20,9 @@ Decisões vigentes e armadilhas ficam no `CLAUDE.md`; comandos no `README.md`.
 - Testes sem rede em `src/test_montar_flow.py` (13): leitura do silencedetect, corte, ordem, cartela, tomada faltando,
   dry-run e não sobrescrever, com clipes falsos do ffmpeg (cor + tom com silêncio no começo e no fim).
 - Ainda sem legendas no modo flow (não há tempo por palavra). Gasto: US$ 0, nenhum crédito do Flow.
+- Plano (`plano_flow.py`): fala que não cabe no maior clipe vira pedaços seguidos, quebrados entre frases, cada um
+  numa tomada (pedido do dono para o aparte de abertura da Nem Um Pingo: 30 palavras → 8 + 8 + 4 s; 2 tomadas não
+  cabem a 2,3 palavras/s). O roteiro não muda; o pedaço aparece como "pedaço 1/3" no ROTEIRO_FLOW.md.
 
 ## 2026-11-21 — Modo flow: vídeo gerado à mão no Google Flow (branches `flow-etapa1-biblia`, `flow-etapa2-plano`)
 

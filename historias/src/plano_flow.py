@@ -92,6 +92,35 @@ def duracao(falas: list[dict], cfg: dict) -> int | None:
     return next((d for d in sorted(cfg["duracoes_s"]) if d >= precisa), None)
 
 
+def dividir_longas(falas: list[dict], cfg: dict) -> list[dict]:
+    """Fala que não cabe no maior clipe vira pedaços seguidos, quebrados entre frases, cada um numa tomada (o roteiro
+    não muda). Cada pedaço leva quantas frases couberem; uma frase que sozinha passa do maior clipe fica inteira e o
+    plano avisa. `pedaco` ("1/3") vai para o ROTEIRO_FLOW.md e o tomadas.json."""
+    maior = max(cfg["duracoes_s"])
+    saida = []
+    for f in falas:
+        if segundos_necessarios([f], cfg) <= maior:
+            saida.append(f)
+            continue
+        frases = [fr.strip() for fr in re.findall(r"[^.!?…]+[.!?…]*", f["texto"]) if fr.strip()]
+        pedacos, atual = [], ""
+        for fr in frases:
+            junto = f"{atual} {fr}".strip()
+            if atual and segundos_necessarios([{**f, "texto": junto}], cfg) > maior:
+                pedacos.append(atual)
+                atual = fr
+            else:
+                atual = junto
+        pedacos.append(atual)
+        if len(pedacos) == 1:
+            saida.append(f)
+            continue
+        for i, texto in enumerate(pedacos):
+            saida.append({**f, "texto": texto, "cartela": f["cartela"] if i == 0 else "",
+                          "pedaco": f"{i + 1}/{len(pedacos)}"})
+    return saida
+
+
 def cabe_junto(tomada: list[dict], proxima: dict, cfg: dict) -> bool:
     if len(tomada) >= cfg["max_falas_tomada"] or proxima["cartela"]:
         return False
@@ -152,7 +181,8 @@ def montar_plano(roteiro: dict, bible: str, cfg: dict) -> tuple[list[dict], list
     plano, avisos = [], []
     for parte in roteiro["partes"]:
         n = parte["numero"]
-        for k, grupo in enumerate(agrupar(falas_da_parte(parte, fichas, estilo), cfg), start=1):
+        falas = dividir_longas(falas_da_parte(parte, fichas, estilo), cfg)
+        for k, grupo in enumerate(agrupar(falas, cfg), start=1):
             dur = duracao(grupo, cfg)
             if dur is None:
                 dur = max(cfg["duracoes_s"])
@@ -170,7 +200,8 @@ def montar_plano(roteiro: dict, bible: str, cfg: dict) -> tuple[list[dict], list
                 "parte": n, "tomada": k, "arquivo": f"clipes/p{n}_t{k:02d}.mp4", "duracao_s": dur,
                 "creditos": dur * cfg["creditos_por_s"], "personagens": quem, "referencias": refs,
                 "cartela_antes": grupo[0]["cartela"], "cenas": [f["cena"] for f in grupo],
-                "falas": [{k2: f[k2] for k2 in ("cena", "falante", "texto", "emocao", "tipo", "reage")} for f in grupo],
+                "falas": [{k2: f[k2] for k2 in ("cena", "falante", "texto", "emocao", "tipo", "reage", "pedaco") if k2 in f}
+                          for f in grupo],
                 "prompt": escrever_prompt(grupo, dur, flow),
             })
     return plano, avisos
@@ -209,7 +240,8 @@ def escrever_md(roteiro: dict, plano: list[dict], avisos: list[str], cfg: dict) 
             out += [f"Cartela antes (a montagem põe): **{t['cartela_antes']}**", ""]
         out += [f"- Salvar como: `flow/{t['arquivo']}`",
                 f"- Elementos: {', '.join(f'`referencias/{p}`' for p in t['referencias']) or '(nenhum)'}"]
-        out += [f"- {f['falante']} ({f['tipo']}): {f['texto']}" for f in t["falas"]]
+        out += [f"- {f['falante']} ({f['tipo']}{', pedaço ' + f['pedaco'] if f.get('pedaco') else ''}): {f['texto']}"
+                for f in t["falas"]]
         out += ["", "```", t["prompt"], "```", ""]
     return "\n".join(out)
 

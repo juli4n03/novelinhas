@@ -20,6 +20,34 @@ CURTA = "Sai daqui agora."           # 3 palavras
 MEDIA = "Você nunca me ouviu nessa casa."   # 6 palavras
 
 
+APARTE_LONGO = ("Essa chave abre a mina que dá água pra minha sogra. O poço secou. A mina é minha, ninguém sabe. "
+                "Hoje ela vende o sítio. Quero ver como me tratam.")   # 30 palavras: não cabe em 8 s
+
+
+class Dividir(unittest.TestCase):
+    def test_fala_longa_vira_pedacos_entre_frases(self):
+        pedacos = pf.dividir_longas([fala("protagonista", APARTE_LONGO, tipo="aparte", cartela="NA CERCA")], CFG)
+        self.assertEqual([p["texto"] for p in pedacos], [
+            "Essa chave abre a mina que dá água pra minha sogra. O poço secou.",
+            "A mina é minha, ninguém sabe. Hoje ela vende o sítio.",
+            "Quero ver como me tratam."])
+        self.assertEqual([p["pedaco"] for p in pedacos], ["1/3", "2/3", "3/3"])
+        self.assertEqual([p["cartela"] for p in pedacos], ["NA CERCA", "", ""])
+        self.assertTrue(all(pf.duracao([p], CFG) for p in pedacos))
+
+    def test_pedacos_viram_tomadas_separadas(self):
+        g = pf.agrupar(pf.dividir_longas([fala("protagonista", APARTE_LONGO, tipo="aparte")], CFG), CFG)
+        self.assertEqual([pf.duracao(t, CFG) for t in g], [8, 8, 4])
+
+    def test_fala_que_cabe_nao_muda(self):
+        f = fala("sogra", MEDIA)
+        self.assertEqual(pf.dividir_longas([f], CFG), [f])
+
+    def test_frase_unica_longa_fica_inteira(self):
+        longa = " ".join(["palavra"] * 25) + "."
+        self.assertEqual(len(pf.dividir_longas([fala("sogra", longa)], CFG)), 1)
+
+
 class Agrupar(unittest.TestCase):
     def test_duas_falas_curtas_viram_uma_tomada(self):
         g = pf.agrupar([fala("sogra", MEDIA), fala("protagonista", MEDIA)], CFG)
