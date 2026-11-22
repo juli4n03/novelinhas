@@ -23,6 +23,9 @@ Decisões vigentes e armadilhas ficam no `CLAUDE.md`; comandos no `README.md`.
 - Plano (`plano_flow.py`): fala que não cabe no maior clipe vira pedaços seguidos, quebrados entre frases, cada um
   numa tomada (pedido do dono para o aparte de abertura da Nem Um Pingo: 30 palavras → 8 + 8 + 4 s; 2 tomadas não
   cabem a 2,3 palavras/s). O roteiro não muda; o pedaço aparece como "pedaço 1/3" no ROTEIRO_FLOW.md.
+- Primeiro teste com clipes reais (Parte 1 da Nem Um Pingo, 19 tomadas): o ambiente do Flow fica entre -35 e -30 dB
+  e o corte não pegava (138,9 s). Limiar padrão passou a -30 dB, ruído de até 0,35 s colado na ponta do clipe não
+  conta como fala e silêncios separados por estalo de < 0,15 s se juntam: a parte foi para 119,7 s.
 
 ## 2026-11-21 — Modo flow: vídeo gerado à mão no Google Flow (branches `flow-etapa1-biblia`, `flow-etapa2-plano`)
 

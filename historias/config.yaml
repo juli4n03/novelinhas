@@ -36,7 +36,8 @@ flow:                       # modo_animacao: flow (seção "Formato Flow" da bí
   # montagem (montar_flow.py): corta o silêncio antes da 1ª fala e depois da última de cada clipe
   margem_inicio_s: 0.15     # quanto de silêncio fica antes da 1ª fala
   margem_fim_s: 0.30        # quanto fica depois da última
-  limiar_silencio_db: -35   # abaixo disto é silêncio; suba (ex.: -30) se o som de ambiente do clipe for alto
+  limiar_silencio_db: -30   # abaixo disto é silêncio; o ambiente dos clipes do Flow fica entre -35 e -30 dB (2026-11-22)
+  ruido_ponta_s: 0.35       # som mais curto que isto colado no começo ou no fim do clipe (estalo, passo) não é fala
   silencio_min_s: 0.25      # pausa mais curta que isto não conta como silêncio
   dur_cartela_s: 1.5        # tela de passagem de tempo (cartela_antes)
 

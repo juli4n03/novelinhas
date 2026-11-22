@@ -52,14 +52,28 @@ def ler_silencios(log: str) -> list[tuple[float, float | None]]:
     return [(a, b) for a, b in trechos]
 
 
+def juntar_silencios(silencios: list[tuple[float, float | None]], vao: float = 0.15) -> list[tuple[float, float | None]]:
+    """Silêncios separados por um estalo de menos de `vao` segundos viram um só."""
+    juntos: list[tuple[float, float | None]] = []
+    for ini, fim in silencios:
+        if juntos and juntos[-1][1] is not None and ini - juntos[-1][1] < vao:
+            juntos[-1] = (juntos[-1][0], fim)
+        else:
+            juntos.append((ini, fim))
+    return juntos
+
+
 def trecho_de_fala(silencios: list[tuple[float, float | None]], dur: float, cfg: dict) -> tuple[float, float, bool]:
-    """(início, fim, achou_fala) do corte: da 1ª fala menos a margem até a última fala mais a margem."""
+    """(início, fim, achou_fala) do corte: da 1ª fala menos a margem até a última fala mais a margem. Som curto
+    (até `ruido_ponta_s`) colado no começo ou no fim do clipe conta como silêncio."""
+    ponta = cfg.get("ruido_ponta_s", 0.35)
+    silencios = juntar_silencios(silencios)
     fala_ini, fala_fim = 0.0, dur
-    if silencios and silencios[0][0] <= 0.05:
-        if silencios[0][1] is None or silencios[0][1] >= dur - 0.05:
+    if silencios and silencios[0][0] <= ponta:
+        if silencios[0][1] is None or silencios[0][1] >= dur - ponta:
             return 0.0, dur, False          # clipe todo em silêncio
         fala_ini = silencios[0][1]
-    if silencios and (silencios[-1][1] is None or silencios[-1][1] >= dur - 0.05) and silencios[-1][0] > fala_ini:
+    if silencios and (silencios[-1][1] is None or silencios[-1][1] >= dur - ponta) and silencios[-1][0] > fala_ini:
         fala_fim = silencios[-1][0]
     ini = max(fala_ini - cfg["margem_inicio_s"], 0.0)
     fim = min(fala_fim + cfg["margem_fim_s"], dur)

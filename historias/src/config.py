@@ -23,8 +23,8 @@ PADRAO = {
     "flow": {
         "modelo": "Omni 1.2 Flash", "resolucao": "720p", "duracoes_s": [4, 8], "creditos_por_s": 3,
         "creditos_mes": 1000, "palavras_por_s": 2.3, "inicio_s": 1.0, "pausa_troca_s": 0.6, "folga_fim_s": 0.5,
-        "max_falas_tomada": 2, "margem_inicio_s": 0.15, "margem_fim_s": 0.30, "limiar_silencio_db": -35,
-        "silencio_min_s": 0.25, "dur_cartela_s": 1.5,
+        "max_falas_tomada": 2, "margem_inicio_s": 0.15, "margem_fim_s": 0.30, "limiar_silencio_db": -30,
+        "ruido_ponta_s": 0.35, "silencio_min_s": 0.25, "dur_cartela_s": 1.5,
     },
     "saida": {"largura": 1080, "altura": 1920},
 }

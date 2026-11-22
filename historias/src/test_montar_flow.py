@@ -14,8 +14,8 @@ from pathlib import Path
 import montar_flow as mf
 from montar_video import achar_ffmpeg, dimensoes, duracao_midia
 
-CFG = {"margem_inicio_s": 0.15, "margem_fim_s": 0.30, "limiar_silencio_db": -35, "silencio_min_s": 0.25,
-       "dur_cartela_s": 1.5}
+CFG = {"margem_inicio_s": 0.15, "margem_fim_s": 0.30, "limiar_silencio_db": -30, "silencio_min_s": 0.25,
+       "dur_cartela_s": 1.5, "ruido_ponta_s": 0.35}
 FFMPEG = achar_ffmpeg()
 
 
@@ -33,6 +33,11 @@ class Silencio(unittest.TestCase):
 
     def test_pausa_no_meio_nao_corta(self):
         self.assertEqual(mf.trecho_de_fala([(0.0, 0.9), (2.0, 2.6), (3.6, 4.0)], 4.0, CFG), (0.75, 3.9, True))
+
+    def test_estalo_no_fim_nao_segura_o_corte(self):
+        # clipe real do Flow (arquivo 10 da Parte 1, -30 dB): ruído de 0,3 s no fim e um estalo entre dois silêncios
+        sil = [(3.45, 3.84), (5.68, 5.94), (5.94, 6.23), (6.35, 6.88), (6.88, 7.62)]
+        self.assertEqual(mf.trecho_de_fala(sil, 7.93, CFG), (0.0, 5.98, True))
 
     def test_clipe_todo_em_silencio(self):
         self.assertEqual(mf.trecho_de_fala([(0.0, None)], 4.0, CFG), (0.0, 4.0, False))
