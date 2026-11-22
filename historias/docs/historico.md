@@ -26,6 +26,9 @@ Decisões vigentes e armadilhas ficam no `CLAUDE.md`; comandos no `README.md`.
 - Primeiro teste com clipes reais (Parte 1 da Nem Um Pingo, 19 tomadas): o ambiente do Flow fica entre -35 e -30 dB
   e o corte não pegava (138,9 s). Limiar padrão passou a -30 dB, ruído de até 0,35 s colado na ponta do clipe não
   conta como fala e silêncios separados por estalo de < 0,15 s se juntam: a parte foi para 119,7 s.
+- A mistura final travou o ffmpeg 9 (0% de CPU por 2h30) com vídeo e áudio no mesmo comando; agora são duas
+  passadas (áudio com trilha e loudness → arquivo; vídeo com cartelas + esse áudio): Parte 1 em 63 s, 1080x1920,
+  -14,7 LUFS. Saída em `video_flow/` (o `video/` guarda a montagem zoom/pan).
 
 ## 2026-11-21 — Modo flow: vídeo gerado à mão no Google Flow (branches `flow-etapa1-biblia`, `flow-etapa2-plano`)
 

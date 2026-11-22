@@ -211,9 +211,11 @@ def montar_parte(ffmpeg: str, segs: list[dict], total: float, trilhas: dict[str,
                "junto.mkv"], cwd=tmp)
         (tmp / "cartelas.ass").write_text(legendas_cartelas(segs, titulo, sub), encoding="utf-8")
 
-        # áudio: o do clipe (voz + ambiente do Flow) + trilha por clima com ducking + impacto na cartela final
+        # Duas passadas: com vídeo (cartelas) e esta mistura de áudio no mesmo comando o ffmpeg 9 travou de vez
+        # (0% de CPU, 2h30 parado) na Parte 1 real; só o áudio leva segundos, e o vídeo depois só copia o áudio pronto.
+        # 1) áudio: o do clipe (voz + ambiente do Flow) + trilha por clima com ducking + impacto na cartela final
         cmd = [ffmpeg, "-y", "-loglevel", "error", "-i", "junto.mkv"]
-        grafo = ["[0:v]subtitles=cartelas.ass[v]", f"[0:a]{ESTEREO},apad,atrim=0:{total:.3f}[voz_];[voz_]asplit=2[voz][voz_sc]"]
+        grafo = [f"[0:a]{ESTEREO},apad,atrim=0:{total:.3f}[voz_];[voz_]asplit=2[voz][voz_sc]"]
         idx, musicas = 1, []
         trechos = climas(segs)
         for j, (clima, ini, fim) in enumerate(trechos):
@@ -245,10 +247,13 @@ def montar_parte(ffmpeg: str, segs: list[dict], total: float, trilhas: dict[str,
                      f"alimiter=limit={10 ** ((PICO_REAL - 0.5) / 20):.4f}:attack=1:release=60:level=false,"
                      f"aresample=44100[a]")
         (tmp / "grafo.txt").write_text(";\n".join(grafo), encoding="utf-8")
-        cmd += ["-/filter_complex", "grafo.txt", "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "medium",
-                "-crf", "20", "-pix_fmt", "yuv420p", "-r", str(FPS), "-c:a", "aac", "-b:a", "192k",
-                "-t", f"{total:.3f}", "-movflags", "+faststart", str(saida.resolve())]
-        rodar(cmd, cwd=tmp)
+        rodar(cmd + ["-/filter_complex", "grafo.txt", "-map", "[a]", "-c:a", "aac", "-b:a", "192k", "-t", f"{total:.3f}",
+                     "mistura.m4a"], cwd=tmp)
+        # 2) vídeo com as cartelas + o áudio pronto
+        rodar([ffmpeg, "-y", "-loglevel", "error", "-i", "junto.mkv", "-i", "mistura.m4a", "-vf", "subtitles=cartelas.ass",
+               "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p",
+               "-r", str(FPS), "-c:a", "copy", "-t", f"{total:.3f}", "-movflags", "+faststart", str(saida.resolve())],
+              cwd=tmp)
     return avisos
 
 
