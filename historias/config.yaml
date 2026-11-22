@@ -33,6 +33,12 @@ flow:                       # modo_animacao: flow (seção "Formato Flow" da bí
   pausa_troca_s: 0.6        # pausa entre duas falas na mesma tomada
   folga_fim_s: 0.5
   max_falas_tomada: 2
+  # montagem (montar_flow.py): corta o silêncio antes da 1ª fala e depois da última de cada clipe
+  margem_inicio_s: 0.15     # quanto de silêncio fica antes da 1ª fala
+  margem_fim_s: 0.30        # quanto fica depois da última
+  limiar_silencio_db: -35   # abaixo disto é silêncio; suba (ex.: -30) se o som de ambiente do clipe for alto
+  silencio_min_s: 0.25      # pausa mais curta que isto não conta como silêncio
+  dur_cartela_s: 1.5        # tela de passagem de tempo (cartela_antes)
 
 saida:
   largura: 1080             # o lip-sync sai em 480p e a montagem amplia para 1080x1920

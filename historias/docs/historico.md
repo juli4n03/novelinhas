@@ -3,6 +3,24 @@
 O que mudou, por quê e quanto custou. Mais novo primeiro. Datas em horário de Brasília.
 Decisões vigentes e armadilhas ficam no `CLAUDE.md`; comandos no `README.md`.
 
+## 2026-11-22 — Modo flow, etapa 3: montagem dos clipes (branch `flow-etapa3-montagem`)
+
+- `src/montar_flow.py` (novo; o `montar_video.py` não mudou, só empresta funções): lê `flow/tomadas.json` e
+  `flow/clipes/p{parte}_t{NN}.mp4` na ordem; `--clipe P:T=arquivo` aceita um .mp4 com outro nome.
+- Corta o silêncio antes da 1ª fala e depois da última de cada clipe (`silencedetect` do ffmpeg), deixando as margens
+  de `flow:` no `config.yaml` (`margem_inicio_s` 0,15, `margem_fim_s` 0,30, `limiar_silencio_db` -35,
+  `silencio_min_s` 0,25). Pausa no meio da tomada não é cortada.
+- Áudio do clipe (voz e ambiente do Flow) mantido; trilha por clima do bloco da cena com ducking, impacto na cartela
+  final, -14 LUFS com limitador (os mesmos valores do preset da bíblia).
+- `cartela_antes` vira tela de passagem de tempo (`dur_cartela_s` 1,5): o 1º quadro da tomada seguinte escurecido e
+  desfocado, com o texto no centro. Cartela final: último quadro em preto e branco + "CONTINUA..." ou "FIM".
+- Saída `video/parte_N.mp4` em 1080x1920 (o Flow entrega 720x1280) e os textos do post; não sobrescreve sem
+  `--sobrescrever`. Tomada faltando: AVISO com a lista e a parte não é montada. `--dry-run` só analisa o áudio dos
+  clipes e lista tomadas, cortes, cartelas e durações.
+- Testes sem rede em `src/test_montar_flow.py` (13): leitura do silencedetect, corte, ordem, cartela, tomada faltando,
+  dry-run e não sobrescrever, com clipes falsos do ffmpeg (cor + tom com silêncio no começo e no fim).
+- Ainda sem legendas no modo flow (não há tempo por palavra). Gasto: US$ 0, nenhum crédito do Flow.
+
 ## 2026-11-21 — Modo flow: vídeo gerado à mão no Google Flow (branches `flow-etapa1-biblia`, `flow-etapa2-plano`)
 
 Decisão do dono depois de 3 testes no Flow (Omni 1.2 Flash, 720p, 9:16): fala em pt-BR exata, voz natural e igual
